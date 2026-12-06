@@ -156,18 +156,7 @@ pub struct Progress {
     ceiling: AtomicU32,
     working: AtomicU32,
     proven: AtomicU32,
-    /// Current cool-down after the site refused a request (429/503), in ms.
-    cooldown_ms: AtomicU64,
-    /// No new request is sent before this moment.
-    quiet_until: Mutex<Option<Instant>>,
-    /// When the site last refused a request; splitting waits a while after it.
-    last_refused: Mutex<Option<Instant>>,
-    pub refusals: AtomicU32,
 }
-
-/// How long splitting stays off after the site refused a request. Every split
-/// opens a new request, which is what a rate-limited site counts.
-const SPLIT_PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(10);
 
 impl Progress {
     pub fn new(total: Option<u64>, saved: &[SegmentState], threads: u32) -> Arc<Self> {
@@ -194,60 +183,7 @@ impl Progress {
             ceiling: AtomicU32::new(0),
             working: AtomicU32::new(0),
             proven: AtomicU32::new(0),
-            cooldown_ms: AtomicU64::new(0),
-            quiet_until: Mutex::new(None),
-            last_refused: Mutex::new(None),
-            refusals: AtomicU32::new(0),
         })
-    }
-
-    /// The site refused a request (429 or 503). Keep only the connections that
-    /// are actually streaming, stop growing, and hold every new request for a
-    /// cool-down: the Retry-After value when the site sends one, otherwise
-    /// 1 s doubling up to 8 s. Returns how long the caller should wait.
-    fn refused(&self, retry_after: Option<u64>) -> Duration {
-        self.ceiling.store(0, Ordering::Relaxed);
-        let floor = self.working.load(Ordering::Relaxed).max(1);
-        let mut t = self.target.load(Ordering::Relaxed);
-        while t > floor {
-            match self
-                .target
-                .compare_exchange_weak(t, floor, Ordering::Relaxed, Ordering::Relaxed)
-            {
-                Ok(_) => break,
-                Err(now) => t = now,
-            }
-        }
-        let prev = self.cooldown_ms.load(Ordering::Relaxed);
-        let next = match retry_after {
-            Some(secs) => secs.saturating_mul(1000).clamp(1000, 60_000),
-            None => prev.saturating_mul(2).clamp(1000, 8000),
-        };
-        self.cooldown_ms.store(next, Ordering::Relaxed);
-        let now = Instant::now();
-        let until = now + Duration::from_millis(next);
-        {
-            let mut q = self.quiet_until.lock();
-            if q.is_none_or(|u| u < until) {
-                *q = Some(until);
-            }
-        }
-        *self.last_refused.lock() = Some(now);
-        self.refusals.fetch_add(1, Ordering::Relaxed);
-        Duration::from_millis(next)
-    }
-
-    /// Time left in the cool-down after a refusal, if any.
-    fn quiet_left(&self) -> Option<Duration> {
-        let q = *self.quiet_until.lock();
-        q.and_then(|u| u.checked_duration_since(Instant::now()))
-            .filter(|d| !d.is_zero())
-    }
-
-    fn splitting_paused(&self) -> bool {
-        self.last_refused
-            .lock()
-            .is_some_and(|at| at.elapsed() < SPLIT_PAUSE_AFTER_REFUSAL)
     }
 
     pub fn total(&self) -> Option<u64> {
@@ -270,7 +206,6 @@ impl Progress {
             .store(up_to.min(crate::settings::MAX_THREADS), Ordering::Relaxed);
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     fn give_way(&self) -> bool {
         let busy = self.segs.lock().iter().filter(|s| s.busy).count() as u32;
         if busy == 0 {
@@ -367,9 +302,6 @@ impl Progress {
             segs[i].busy = true;
             segs[i].since = Some((now, segs[i].pos));
             return Some(i);
-        }
-        if self.splitting_paused() {
-            return None;
         }
         let (victim, at) = split_plan(&segs, now, speed)?;
         let end = segs[victim].end;
@@ -1055,7 +987,6 @@ impl Drop for Working<'_> {
 
 async fn worker(job: Arc<Job>, file: Arc<File>, cancel: CancellationToken) -> Result<()> {
     let mut errors = 0u32;
-    let mut refusals = 0u32;
     let mut speed = None;
     let mut worked = Working(&job.progress, false);
     loop {
@@ -1082,24 +1013,9 @@ async fn worker(job: Arc<Job>, file: Arc<File>, cancel: CancellationToken) -> Re
         match outcome {
             Ok(SegEnd::Done) | Ok(SegEnd::More) => errors = 0,
             Ok(SegEnd::Cancelled) | Ok(SegEnd::Retired) => return Ok(()),
-            Err(e) if e.is::<Refused>() => {
-                let asked = e.downcast_ref::<Refused>().and_then(|r| r.1);
-                let wait = job.progress.refused(asked);
-                let over = job.progress.connections.load(Ordering::Relaxed)
-                    > job.progress.target.load(Ordering::Relaxed);
-                if !worked.1 && over {
-                    tracing::debug!("the site refused one more connection: {e:#}");
-                    return Ok(());
-                }
-                refusals += 1;
-                if refusals > job.retries.max(3) * 4 {
-                    return Err(e);
-                }
-                tracing::debug!("the site asks to slow down, waiting {wait:?}: {e:#}");
-                tokio::select! {
-                    _ = cancel.cancelled() => return Ok(()),
-                    _ = tokio::time::sleep(wait) => {}
-                }
+            Err(e) if e.is::<Refused>() && !worked.1 && job.progress.give_way() => {
+                tracing::debug!("the site refused one more connection: {e:#}");
+                return Ok(());
             }
             Err(e) if e.is::<DiskError>() => return Err(e),
             Err(e) => {
@@ -1173,12 +1089,6 @@ async fn fetch_segment(
     if let Some(v) = &job.if_range {
         request = request.header(IF_RANGE, v.as_str());
     }
-    if let Some(left) = job.progress.quiet_left() {
-        tokio::select! {
-            _ = cancel.cancelled() => return Ok(SegEnd::Cancelled),
-            _ = tokio::time::sleep(left) => {}
-        }
-    }
     let request = request.send();
     let resp = tokio::select! {
         _ = cancel.cancelled() => return Ok(SegEnd::Cancelled),
@@ -1193,11 +1103,7 @@ async fn fetch_segment(
             bail!("server ignored the range request (HTTP {status})");
         }
         if let Some(wait) = host_wait(status, resp.headers()) {
-            return Err(Refused(
-                format!("HTTP {status}; the site asks to wait {wait} s"),
-                retry_after(resp.headers()),
-            )
-            .into());
+            return Err(Refused(format!("HTTP {status}; the site asks to wait {wait} s")).into());
         }
         bail!("HTTP {status}");
     }
@@ -1303,7 +1209,7 @@ async fn fetch_segment(
 pub const MAX_HOST_WAIT: u64 = 900;
 
 #[derive(Debug)]
-struct Refused(String, Option<u64>);
+struct Refused(String);
 
 #[derive(Debug)]
 pub struct DiskError(pub std::io::Error);
@@ -1324,13 +1230,6 @@ impl std::fmt::Display for Refused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
     }
-}
-
-fn retry_after(headers: &HeaderMap) -> Option<u64> {
-    headers
-        .get(reqwest::header::RETRY_AFTER)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok())
 }
 
 impl std::error::Error for Refused {}
@@ -2067,28 +1966,6 @@ pub(crate) mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn a_site_that_refuses_bursts_still_finishes_with_fewer_connections() {
-        // Requests 1 and 2 stream, the next ones are refused like a rate-limited
-        // site (503, Retry-After: 1), later ones are served again.
-        let (took, target) = paced_download_with(
-            8 << 20,
-            |n| {
-                if n <= 2 || n > 24 {
-                    Pace::Rate(4 << 20)
-                } else {
-                    Pace::Refuse
-                }
-            },
-            16,
-            0,
-        )
-        .await;
-        println!("8 MB from a site that refuses bursts: {took:?}, ended with {target} connection(s)");
-        assert!(target <= 2, "kept {target} connections after the site refused");
-        assert!(took < Duration::from_secs(60), "took {took:?}");
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "needs MDM_BENCH_URL, a server to measure against"]
     async fn bench_external_server() {
         let url = std::env::var("MDM_BENCH_URL").expect("MDM_BENCH_URL");
@@ -2311,48 +2188,5 @@ mod resume_rule_tests {
         assert!(cached_probe(probe_key(&url, &h)).is_none());
         remember_probe(probe_key(&url, &h), &probe(None, false, None), false);
         assert!(cached_probe(probe_key(&url, &h)).is_none());
-    }
-}
-
-#[cfg(test)]
-mod refusal_tests {
-    use super::*;
-
-    #[test]
-    fn a_refusal_keeps_only_streaming_connections_and_cools_down() {
-        let p = Progress::new(Some(64 << 20), &[], 16);
-        p.allow_growth(64);
-        p.started_working();
-        p.started_working();
-        let first = p.refused(None);
-        assert_eq!(p.target.load(Ordering::Relaxed), 2);
-        assert_eq!(p.ceiling.load(Ordering::Relaxed), 0, "no more growth");
-        assert_eq!(first, Duration::from_secs(1));
-        assert!(p.quiet_left().is_some());
-        assert!(p.splitting_paused());
-        assert_eq!(p.refused(None), Duration::from_secs(2));
-        assert_eq!(p.refused(None), Duration::from_secs(4));
-        assert_eq!(p.refused(None), Duration::from_secs(8));
-        assert_eq!(p.refused(None), Duration::from_secs(8));
-        assert_eq!(p.refused(Some(20)), Duration::from_secs(20));
-        assert_eq!(p.refused(Some(9999)), Duration::from_secs(60));
-    }
-
-    #[test]
-    fn a_refusal_with_nothing_streaming_keeps_one_connection() {
-        let p = Progress::new(Some(64 << 20), &[], 8);
-        p.refused(None);
-        assert_eq!(p.target.load(Ordering::Relaxed), 1);
-    }
-
-    #[test]
-    fn splitting_waits_after_a_refusal() {
-        let p = Progress::new(Some(64 << 20), &[], 2);
-        p.init_segments(64 << 20);
-        let a = p.claim(None).unwrap();
-        let b = p.claim(None).unwrap();
-        assert_ne!(a, b);
-        p.refused(None);
-        assert!(p.claim(Some(1e6)).is_none(), "no split right after a refusal");
     }
 }
