@@ -1655,7 +1655,7 @@ mod tests {
         };
         assert_eq!(read(include_str!("../tauri.conf.json")), version);
         assert_eq!(read(include_str!("../../package.json")), version);
-        assert_eq!(read(include_str!("../../frontend/package.json")), version);
+        assert_eq!(read(include_str!("../../ui/package.json")), version);
         assert_eq!(read(include_str!("../../extension/manifest.json")), version);
     }
 

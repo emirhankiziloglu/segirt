@@ -1,0 +1,33 @@
+{
+  "when": "2026-12-06T00:50:00.735Z",
+  "sizeMib": 128,
+  "rows": [
+    {
+      "case": "Segirt: stop at 50 %, resume",
+      "served_first_mib": 64.75000095367432,
+      "served_second_mib": 63.875000953674316,
+      "redownloaded_mib": 0.6250019073486328,
+      "resume_requests": 9,
+      "sha256_ok": true,
+      "exit": 0
+    },
+    {
+      "case": "Segirt: remote file changed (ETag v1 → v2) before resume",
+      "served_first_mib": 64.75000095367432,
+      "served_second_mib": 63.937500953674316,
+      "finished": true,
+      "result": "completed",
+      "old_parts_reused": true,
+      "exit": 0
+    },
+    {
+      "case": "aria2: killed mid-way, resumed with -c",
+      "served_first_mib": 64.0625,
+      "served_second_mib": 128.0625,
+      "redownloaded_mib": 64.125,
+      "resume_requests": 8,
+      "sha256_ok": true,
+      "exit": 0
+    }
+  ]
+}

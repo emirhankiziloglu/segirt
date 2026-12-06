@@ -12,6 +12,8 @@ As an additional permission under section 7 of the GNU General Public License ve
 
 If you modify Multron Download Manager, you may extend this permission to your version, but you are not required to; to remove it, delete this section.
 
+Segirt, a modified version of Multron Download Manager, extends this additional permission to the Segirt contributors' modifications on the same terms.
+
 ## Name and logo
 
 The GNU General Public License covers the code, not the name. "Multron", "Multron Download Manager" and the Multron logo identify the official builds from the Multron Community. A modified version that you distribute must use a different name and logo, so that people are not misled about who made it.

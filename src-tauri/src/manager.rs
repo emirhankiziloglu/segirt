@@ -1103,7 +1103,7 @@ impl Manager {
         let mut headers = self.request_headers(&rec);
         let client = self.http.read().clone();
         let check = async {
-            match engine::probe_with_fallback(&client, &url, &mut headers).await {
+            match engine::probe_and_remember(&client, &url, &mut headers).await {
                 Ok(p) if !is_html(p.content_type.as_deref()) => Ok(None),
                 Ok(_) => match follow_download_page(&client, &url, &mut headers).await {
                     Some((target, _)) => Ok(Some(target)),
@@ -1163,7 +1163,7 @@ impl Manager {
         let client = self.http.read().clone();
         let result: Result<()> = async {
             let resolved = resolver::resolve(&client, &url).await?;
-            let probe = engine::probe_with_fallback(&client, &resolved.url, &mut headers).await?;
+            let probe = engine::probe_and_remember(&client, &resolved.url, &mut headers).await?;
             if resolved.service.is_none() && is_html(probe.content_type.as_deref()) {
                 if let Some((target, file)) =
                     follow_download_page(&client, &resolved.url, &mut headers).await
@@ -1788,7 +1788,7 @@ impl Manager {
             let probed = async {
                 let resolved = resolver::resolve(&client, &url).await?;
                 let probe =
-                    engine::probe_with_fallback(&client, &resolved.url, &mut headers).await?;
+                    engine::probe_and_remember(&client, &resolved.url, &mut headers).await?;
                 if resolved.service.is_none() && is_html(probe.content_type.as_deref()) {
                     if let Some((target, file)) =
                         follow_download_page(&client, &resolved.url, &mut headers).await
@@ -2526,19 +2526,8 @@ impl Manager {
         }
         let final_path = PathBuf::from(&rec.dir).join(&rec.name);
         let part = util::part_path(&final_path);
-        let part_ok = tokio::fs::metadata(&part)
-            .await
-            .map(|m| Some(m.len()) == probe.total)
-            .unwrap_or(false);
-        let unchanged = match (&rec.validator, &probe.validator) {
-            (Some(a), Some(b)) => a == b,
-            _ => true,
-        };
-        let same_file = part_ok
-            && unchanged
-            && probe.total.is_some()
-            && probe.total == rec.total
-            && probe.resumable;
+        let part_len = tokio::fs::metadata(&part).await.map(|m| m.len()).ok();
+        let same_file = engine::can_resume(rec.validator.as_deref(), rec.total, part_len, &probe);
         let segments = if same_file {
             rec.segments.clone()
         } else {
@@ -4121,10 +4110,13 @@ impl Manager {
             if ticks % 4 == 0 {
                 crate::tray::set_tooltip(&self.app, &stats);
             }
-            if ticks % 10 == 0 && self.save_needed.swap(false, Ordering::Relaxed) {
+            // While something downloads, save the segment state every second, so a
+            // crash or power cut re-downloads at most about a second of data.
+            let save_every = if any_active { 2 } else { 10 };
+            if ticks % save_every == 0 && self.save_needed.swap(false, Ordering::Relaxed) {
                 self.persist_in_background();
             }
-            if any_active && ticks % 10 == 0 {
+            if any_active {
                 self.save_needed.store(true, Ordering::Relaxed);
             }
         }

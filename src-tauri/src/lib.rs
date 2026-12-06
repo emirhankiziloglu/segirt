@@ -1,3 +1,5 @@
+#[doc(hidden)]
+pub mod bench;
 mod appearance;
 mod archive;
 mod askwin;

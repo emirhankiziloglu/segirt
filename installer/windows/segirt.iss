@@ -1,0 +1,153 @@
+; Segirt Windows x64 installer (Inno Setup 6 or 7).
+; Built by scripts/build-windows.mjs; based on the Multron Download Manager installer.
+#define AppName "Segirt"
+#define AppExe "segirt.exe"
+#define AppPublisher "Segirt"
+#define AppUrl "https://github.com/segirt/segirt"
+#define AppDataId "com.segirt.downloadmanager"
+#define NativeHost "com.segirt.downloadmanager"
+
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+#ifndef SourceExe
+  #define SourceExe "..\..\src-tauri\target\release\segirt.exe"
+#endif
+#ifndef OutputDir
+  #define OutputDir "..\..\dist"
+#endif
+
+[Setup]
+; Own AppId: Segirt installs next to Multron without sharing its uninstall entry.
+AppId={{1BD70A23-7629-42E8-AEB2-8CBAB426C052}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher={#AppPublisher}
+AppPublisherURL={#AppUrl}
+AppSupportURL={#AppUrl}/issues
+AppCopyright=© Segirt contributors, Multron Community
+VersionInfoVersion={#AppVersion}
+VersionInfoCompany={#AppPublisher}
+VersionInfoDescription={#AppName} Setup
+VersionInfoProductName={#AppName}
+DefaultDirName={autopf}\{#AppName}
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+LicenseFile=..\..\LICENSE
+OutputDir={#OutputDir}
+OutputBaseFilename=Segirt-{#AppVersion}-x64-Setup
+SetupIconFile=..\..\src-tauri\icons\icon.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+Compression=lzma2/ultra64
+SolidCompression=yes
+WizardStyle=modern
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ShowLanguageDialog=auto
+LanguageDetectionMethod=uilanguage
+CloseApplications=yes
+RestartApplications=no
+ChangesAssociations=yes
+MinVersion=10.0
+
+[Languages]
+Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+turkish.AssocGroup=Dosya ilişkilendirmeleri:
+turkish.AssocTorrent=.torrent dosyalarını Segirt ile aç
+turkish.AssocMagnet=magnet: bağlantılarını Segirt ile aç
+turkish.ExtensionGroup=Tarayıcı uzantısı:
+turkish.ExtensionAll=Kurulumdan sonra tarayıcı uzantısı kurulum sayfalarını aç
+turkish.WebView2=Microsoft Edge WebView2 Runtime kuruluyor...
+turkish.ExtensionFolder=Segirt tarayıcı uzantısı klasörü
+english.AssocGroup=File associations:
+english.AssocTorrent=Open .torrent files with Segirt
+english.AssocMagnet=Open magnet: links with Segirt
+english.ExtensionGroup=Browser extension:
+english.ExtensionAll=Open the browser extension setup pages after installing
+english.WebView2=Installing Microsoft Edge WebView2 Runtime...
+english.ExtensionFolder=Segirt browser extension folder
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
+Name: "torrentassoc"; Description: "{cm:AssocTorrent}"; GroupDescription: "{cm:AssocGroup}"; Flags: unchecked
+Name: "magnetassoc"; Description: "{cm:AssocMagnet}"; GroupDescription: "{cm:AssocGroup}"; Flags: unchecked
+Name: "extensionall"; Description: "{cm:ExtensionAll}"; GroupDescription: "{cm:ExtensionGroup}"
+Name: "autostart"; Description: "{cm:AutoStartProgram,{#AppName}}"; GroupDescription: "{cm:AutoStartProgramGroupDescription}"; Flags: unchecked
+
+[Files]
+Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE-EXCEPTION.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\NOTICE-SEGIRT.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\lang\*.ini"; DestDir: "{app}\lang"; Flags: ignoreversion
+Source: "..\..\extension\*"; DestDir: "{app}\browser-extension"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\extension-build\firefox\*"; DestDir: "{app}\browser-extension-firefox"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifdef WebView2Bootstrapper
+Source: "{#WebView2Bootstrapper}"; DestDir: "{tmp}"; DestName: "MicrosoftEdgeWebview2Setup.exe"; Flags: deleteafterinstall; Check: NeedsWebView2
+#endif
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{group}\{cm:ExtensionFolder}"; Filename: "{app}\browser-extension"
+Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Registry]
+Root: HKA; Subkey: "Software\Classes\.torrent\OpenWithProgids"; ValueType: string; ValueName: "Segirt.Torrent"; ValueData: ""; Flags: uninsdeletevalue; Tasks: torrentassoc
+Root: HKA; Subkey: "Software\Classes\Segirt.Torrent"; ValueType: string; ValueName: ""; ValueData: "BitTorrent file"; Flags: uninsdeletekey; Tasks: torrentassoc
+Root: HKA; Subkey: "Software\Classes\Segirt.Torrent\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: torrentassoc
+Root: HKA; Subkey: "Software\Classes\Segirt.Torrent\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: torrentassoc
+Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: ""; ValueData: "URL:Magnet link"; Flags: uninsdeletekey; Tasks: magnetassoc
+Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: magnetassoc
+Root: HKA; Subkey: "Software\Classes\magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: magnetassoc
+Root: HKA; Subkey: "Software\Classes\magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: magnetassoc
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "{#AppName}"; Flags: uninsdeletevalue dontcreatekey
+; Native Messaging hosts are registered by the app itself; remove them on uninstall.
+Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Chromium\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Vivaldi\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
+Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
+
+[Run]
+#ifdef WebView2Bootstrapper
+Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "{cm:WebView2}"; Check: NeedsWebView2; Flags: waituntilterminated
+#endif
+Filename: "{app}\{#AppExe}"; Parameters: "--setup-extensions"; Tasks: extensionall; Flags: nowait skipifsilent runasoriginaluser
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent shellexec
+
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe}"; Flags: runhidden; RunOnceId: "StopSegirt"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\browser-extension"
+Type: filesandordirs; Name: "{app}\browser-extension-firefox"
+Type: dirifempty; Name: "{app}"
+
+[Code]
+const
+  WebView2Key = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function HasWebView2(RootKey: Integer; SubKey: String): Boolean;
+var
+  Version: String;
+begin
+  Result := RegQueryStringValue(RootKey, SubKey, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+function NeedsWebView2: Boolean;
+begin
+  Result := not (HasWebView2(HKLM, 'SOFTWARE\WOW6432Node\' + WebView2Key)
+    or HasWebView2(HKLM, 'SOFTWARE\' + WebView2Key)
+    or HasWebView2(HKCU, 'Software\' + WebView2Key));
+end;

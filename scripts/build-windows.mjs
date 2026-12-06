@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { appVersion, root, zipDirectory } from './lib.mjs';
-import { PAD_NAME, padXml } from './pad.mjs';
 
 if (process.platform !== 'win32') {
   console.error('The Inno Setup installer can only be built on Windows.');
@@ -11,7 +10,7 @@ if (process.platform !== 'win32') {
 
 const args = process.argv.slice(2);
 const version = appVersion();
-const exe = path.join(root, 'src-tauri', 'target', 'release', 'multron-download-manager.exe');
+const exe = path.join(root, 'src-tauri', 'target', 'release', 'segirt.exe');
 
 execFileSync(process.execPath, [path.join(root, 'scripts', 'extension-builds.mjs')], { stdio: 'inherit' });
 if (!args.includes('--skip-build')) {
@@ -50,31 +49,27 @@ const defines = [`/DAppVersion=${version}`, `/DSourceExe=${exe}`, `/DOutputDir=$
 const wv = args.indexOf('--webview2');
 if (wv !== -1 && args[wv + 1]) defines.push(`/DWebView2Bootstrapper=${path.resolve(args[wv + 1])}`);
 
-execFileSync(iscc, [...defines, path.join(root, 'installer', 'windows', 'multron.iss')], { stdio: 'inherit' });
-console.log(`\nInstaller: dist/Multron-Download-Manager-${version}-x64-Setup.exe`);
+execFileSync(iscc, [...defines, path.join(root, 'installer', 'windows', 'segirt.iss')], { stdio: 'inherit' });
+console.log(`\nInstaller: dist/Segirt-${version}-x64-Setup.exe`);
 
-const setup = path.join(root, 'dist', `Multron-Download-Manager-${version}-x64-Setup.exe`);
-fs.writeFileSync(
-  path.join(root, PAD_NAME),
-  padXml({ version, date: new Date().toISOString().slice(0, 10), size: fs.statSync(setup).size })
-);
-console.log(`PAD file: ${PAD_NAME}`);
+const setup = path.join(root, 'dist', `Segirt-${version}-x64-Setup.exe`);
+console.log(`Installer size: ${(fs.statSync(setup).size / 1048576).toFixed(1)} MB`);
 
 const staging = path.join(root, 'dist', 'portable');
-const folder = path.join(staging, 'Multron-Download-Manager');
+const folder = path.join(staging, 'Segirt');
 fs.rmSync(staging, { recursive: true, force: true });
 fs.mkdirSync(folder, { recursive: true });
-fs.copyFileSync(exe, path.join(folder, 'multron-download-manager.exe'));
-for (const file of ['LICENSE', 'LICENSE-EXCEPTION.md', 'THIRD-PARTY-NOTICES.md']) fs.copyFileSync(path.join(root, file), path.join(folder, file));
+fs.copyFileSync(exe, path.join(folder, 'segirt.exe'));
+for (const file of ['LICENSE', 'LICENSE-EXCEPTION.md', 'THIRD-PARTY-NOTICES.md', 'NOTICE-SEGIRT.md']) fs.copyFileSync(path.join(root, file), path.join(folder, file));
 fs.cpSync(path.join(root, 'lang'), path.join(folder, 'lang'), { recursive: true });
 fs.cpSync(path.join(root, 'extension'), path.join(folder, 'browser-extension'), { recursive: true });
 fs.cpSync(path.join(root, 'extension-build', 'firefox'), path.join(folder, 'browser-extension-firefox'), { recursive: true });
 fs.writeFileSync(
   path.join(folder, 'portable.txt'),
-  'This copy of Multron Download Manager is portable.\r\nSettings, the download list and updates are kept in the data folder next to the program.\r\nDelete this file to use the normal per-user folders instead.\r\n'
+  'Bu Segirt kopyası portatiftir. Ayarlar ve indirme listesi programın yanındaki data klasöründe tutulur. Normal kullanıcı klasörlerini kullanmak için bu dosyayı silin.\r\nThis copy of Segirt is portable. Settings and the download list are kept in the data folder next to the program. Delete this file to use the normal per-user folders instead.\r\n'
 );
-const portable = path.join(root, 'dist', `Multron-Download-Manager-${version}-x64-portable.zip`);
+const portable = path.join(root, 'dist', `Segirt-${version}-x64-portable.zip`);
 fs.rmSync(portable, { force: true });
 zipDirectory(staging, portable);
 fs.rmSync(staging, { recursive: true, force: true });
-console.log(`Portable: dist/Multron-Download-Manager-${version}-x64-portable.zip`);
+console.log(`Portable: dist/Segirt-${version}-x64-portable.zip`);

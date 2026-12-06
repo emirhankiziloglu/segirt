@@ -191,7 +191,7 @@ export function AddForm({
       >
         <Flex direction="row" spacing={2}>
           <TextField fullWidth value={dir} placeholder={catLabel ? t('Automatic ({category})', { category: catLabel }) : t('Automatic by category')} onChange={(e) => setDir(e.target.value)} />
-          <Button variant="outlined" startIcon={<FolderOpen size={16} />} onClick={pickFolder} sx={{ flexShrink: 0 }}>
+          <Button variant="outlined" startIcon={<FolderOpen size={16} />} onClick={pickFolder} sx={{ flexShrink: 0, minWidth: 'max-content' }}>
             {t('Choose…')}
           </Button>
         </Flex>

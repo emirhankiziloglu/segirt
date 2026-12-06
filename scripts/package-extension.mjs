@@ -7,7 +7,7 @@ for (const [name, dir] of [
   ['chromium', path.join(root, 'extension')],
   ['firefox', firefox]
 ]) {
-  const out = path.join(root, 'dist', `multron-browser-extension-${name}-v${version}.zip`);
+  const out = path.join(root, 'dist', `segirt-browser-extension-${name}-v${version}.zip`);
   const count = zipDirectory(dir, out);
   console.log(`Packed ${count} files -> ${path.relative(root, out)}`);
 }
