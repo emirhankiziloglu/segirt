@@ -115,7 +115,7 @@ export function hostOf(url: string) {
   }
 }
 
-function nameOf(url: string) {
+export function nameOf(url: string) {
   if (url.toLowerCase().startsWith('magnet:')) {
     const dn = url.match(/[?&]dn=([^&]+)/i);
     try {

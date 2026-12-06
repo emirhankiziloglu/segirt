@@ -19,7 +19,7 @@ import {
 } from '@mui/material';
 import { Archive, FolderOpen, Globe, Play } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
-import { t } from '../../lib/i18n';
+import { t, tc } from '../../lib/i18n';
 import { bytes, hostOf } from '../../lib/format';
 import { run, toast, useApp } from '../../lib/store';
 import { Field, StatusBadge } from '../common';
@@ -173,7 +173,7 @@ function ConfirmOpenDialog() {
             run(() => api.openFile(d.id, true));
           }}
         >
-          {danger ? (program ? t('Start anyway') : t('Open anyway')) : program ? t('Start') : t('Open')}
+          {danger ? (program ? t('Start anyway') : t('Open anyway')) : program ? tc('button', 'Start') : t('Open')}
         </Button>
       </DialogActions>
     </Dialog>

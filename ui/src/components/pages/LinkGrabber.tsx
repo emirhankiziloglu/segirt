@@ -1,7 +1,7 @@
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Button, Checkbox, FormControlLabel, IconButton, InputAdornment, LinearProgress, TextField, Tooltip, Typography } from '@mui/material';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
-import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, Download, Filter, Folder, FolderOpen, Link2, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, Download, Filter, Folder, FolderOpen, Globe, Link2, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { t } from '../../lib/i18n';
 import { bytes } from '../../lib/format';
 import { toast, useApp } from '../../lib/store';
@@ -9,6 +9,7 @@ import { EmptyState, StatusBadge } from '../common';
 import { Flex } from '../Flex';
 import type { StatusTone } from '../../theme';
 import { AddLinksDialog } from './grabber/AddLinksDialog';
+import { SiteGrabberDialog } from './grabber/SiteGrabberDialog';
 import { FiltersPanel, TYPE_LABELS } from './grabber/FiltersPanel';
 import { cancel, extOf, fileType, hostOf, isBusy, recheck, removeLinks, setAddOpen, setPrefs, startLinks, useGrabber, type FileType, type GrabLink } from './grabber/store';
 
@@ -150,6 +151,7 @@ function Pill({ label, value, tone }: { label: string; value: number | string; t
 }
 
 export function LinkGrabberPage() {
+  const [siteOpen, setSiteOpen] = useState(false);
   const all = useGrabber((s) => s.links);
   const prefs = useGrabber((s) => s.prefs);
   const scanning = useGrabber((s) => s.scanning);
@@ -359,6 +361,9 @@ export function LinkGrabberPage() {
           }}
         />
         <Box sx={{ flex: 1 }} />
+        <Button variant="outlined" startIcon={<Globe size={16} />} onClick={() => setSiteOpen(true)}>
+          {t('Site grabber')}
+        </Button>
         <Button variant="outlined" startIcon={<Plus size={16} />} onClick={() => setAddOpen(true)}>
           {t('Add new links')}
         </Button>
@@ -543,6 +548,7 @@ export function LinkGrabberPage() {
       </Flex>
 
       <AddLinksDialog dir={dir} onDir={setDir} />
+      <SiteGrabberDialog open={siteOpen} onClose={() => setSiteOpen(false)} />
     </Box>
   );
 }

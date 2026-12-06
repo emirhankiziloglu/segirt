@@ -5,7 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ShieldAlert } from 'lucide-react';
 import type { Download } from '../types';
 import { api, errorText } from '../lib/api';
-import { t } from '../lib/i18n';
+import { t, tc } from '../lib/i18n';
 import { bytes, extension, hostOf } from '../lib/format';
 import { initSecondary, useApp } from '../lib/store';
 import { StatusBadge } from '../components/common';
@@ -131,7 +131,7 @@ export function ConfirmWindow() {
             {t('Cancel')}
           </Button>
           <Button variant={danger ? 'text' : 'contained'} color={danger ? 'error' : 'primary'} disabled={busy} onClick={confirm}>
-            {danger ? (program ? t('Start anyway') : t('Open anyway')) : program ? t('Start') : t('Open')}
+            {danger ? (program ? t('Start anyway') : t('Open anyway')) : program ? tc('button', 'Start') : t('Open')}
           </Button>
         </Flex>
       </Flex>

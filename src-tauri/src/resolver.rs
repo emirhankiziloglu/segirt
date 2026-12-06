@@ -43,6 +43,8 @@ pub fn service_name(url: &str) -> Option<&'static str> {
         "mediafire.com" => Some("MediaFire"),
         "pixeldrain.com" => Some("Pixeldrain"),
         "github.com" => Some("GitHub"),
+        "1drv.ms" | "onedrive.live.com" => Some("OneDrive"),
+        h if is_sharepoint(h) => Some("OneDrive"),
         _ => None,
     }
 }
@@ -102,8 +104,50 @@ pub async fn resolve(client: &Client, url: &str) -> Result<Resolved> {
             Ok(Resolved::direct(url, None))
         }
         "mediafire.com" => resolve_mediafire(client, url).await,
+        "1drv.ms" | "onedrive.live.com" => resolve_onedrive(client, url).await,
+        h if is_sharepoint(h) => Ok(Resolved::direct(sharepoint_download(&parsed), Some("OneDrive"))),
         _ => Ok(Resolved::direct(url, None)),
     }
+}
+
+/// OneDrive for work or school shares: `<tenant>.sharepoint.com/:u:/g/...` or `<tenant>-my.sharepoint.com/...`.
+fn is_sharepoint(host: &str) -> bool {
+    host.ends_with(".sharepoint.com")
+}
+
+/// A SharePoint / OneDrive for Business share link serves the file itself with `download=1`.
+fn sharepoint_download(url: &Url) -> String {
+    let mut u = url.clone();
+    let pairs: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(k, _)| k != "download")
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    u.query_pairs_mut().clear().extend_pairs(pairs).append_pair("download", "1");
+    u.to_string()
+}
+
+/// Personal OneDrive share links (1drv.ms, onedrive.live.com) go through the public shares API:
+/// `u!` + the share URL in unpadded base64url names the shared item, `/root/content` is its data.
+fn onedrive_content_url(share: &str) -> String {
+    use base64::Engine;
+    let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(share.trim().as_bytes());
+    format!("https://api.onedrive.com/v1.0/shares/u!{id}/root/content")
+}
+
+async fn resolve_onedrive(client: &Client, url: &str) -> Result<Resolved> {
+    let api = onedrive_content_url(url);
+    // Only use the API address when it really serves a file; some shares (and the newer
+    // personal links) need a signed-in browser, so they stay with the page for the browser.
+    let served = match client.get(&api).send().await {
+        Ok(resp) if resp.status().is_success() => !resp
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.starts_with("text/html")),
+        _ => false,
+    };
+    Ok(Resolved::direct(if served { api } else { url.to_string() }, Some("OneDrive")))
 }
 
 fn google_file_id(url: &Url) -> Option<String> {
@@ -489,6 +533,19 @@ fn mega_decrypt_attributes(at: &str, key: &[u8; 16]) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn onedrive_links_point_at_the_shared_file() {
+        assert_eq!(service_name("https://1drv.ms/u/s!AkEXAMPLEexample?e=abc"), Some("OneDrive"));
+        assert_eq!(service_name("https://contoso-my.sharepoint.com/:u:/g/personal/a_b/EXAMPLE?e=x1"), Some("OneDrive"));
+        // The documented example of the shares API: base64url without padding, with u! in front.
+        assert_eq!(
+            onedrive_content_url("https://onedrive.live.com/redir?resid=1231244193912!12&authKey=1201919!12921!1"),
+            "https://api.onedrive.com/v1.0/shares/u!aHR0cHM6Ly9vbmVkcml2ZS5saXZlLmNvbS9yZWRpcj9yZXNpZD0xMjMxMjQ0MTkzOTEyITEyJmF1dGhLZXk9MTIwMTkxOSExMjkyMSEx/root/content"
+        );
+        let sp = Url::parse("https://contoso-my.sharepoint.com/:u:/g/personal/a_b/EXAMPLE?e=x1&download=0").unwrap();
+        assert_eq!(sharepoint_download(&sp), "https://contoso-my.sharepoint.com/:u:/g/personal/a_b/EXAMPLE?e=x1&download=1");
+    }
     use super::*;
 
     #[test]

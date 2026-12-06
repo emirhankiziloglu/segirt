@@ -73,7 +73,7 @@ Kontrol sırasında bulunup düzeltilen hatalar:
    - **İndirmeyi kuyruğa koyma:** satır menüsünden, toplu seçim çubuğundan, yan menüye sürükleyerek ya da eklerken kuyruk seçerek.
    - **Kuyruk görünümü:** yan menüde kuyruk seçilince "Kuyruğu başlat" ve "Kuyruğu durdur" düğmeleri çıkıyor.
    - **Kontrol:** arka uç birim testleri ve tarayıcıda arayüz akışı. Zamanlayıcının gerçek saatte tetiklenmesi gerçek uygulamada denenmedi.
-4. **Site tarayıcı:** bir siteyi derinlemesine tarayıp dosyaları türe göre süzme.
+4. ~~**Site tarayıcı**~~ **Yapıldı:** Bağlantı yakalayıcı → Site tarayıcı. Bir başlangıç sayfasından 1-5 seviye derine iniyor. Taranacak sayfa sayısına üst sınır koyulabiliyor, aynı sitede ya da aynı klasör altında kalınabiliyor, dosyalar türe göre süzülebiliyor. Bulunanlar bağlantı yakalayıcıya düşüyor. Tarama mantığı sahte bir sitede denendi; gerçek bir sitede denenmedi.
 5. **Kotalı bağlantı modu:** günlük veya aylık veri sınırı, Windows'ta ölçülü bağlantıyı algılama.
-6. **Bulut paylaşım bağlantıları:** Google Drive, OneDrive, Dropbox ve Mega bağlantılarını doğrudan indirme.
+6. **Bulut paylaşım bağlantıları:** Google Drive, MEGA, Dropbox, MediaFire, Pixeldrain ve GitHub Multron'dan beri destekleniyordu. **OneDrive eklendi:** kişisel bağlantılar paylaşım API'si üzerinden, iş ve okul (SharePoint) bağlantıları `download=1` ile çözülüyor. Gerçek bir OneDrive bağlantısıyla denenmedi. API dosyayı vermezse bağlantı tarayıcıya bırakılıyor.
 7. **Otomatik doğrulama:** indirmenin yanındaki `.sha256` veya `.md5` dosyasıyla kendiliğinden doğrulama.

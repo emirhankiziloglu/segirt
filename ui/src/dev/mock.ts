@@ -144,6 +144,20 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   probe_url: () => ({ kind: 'http', url: '', filename: 'ornek-dosya.zip', total: 734 * MB, resumable: true, service: null, contentType: 'application/zip', sha256: null, sha256Source: null, error: null }),
   find_duplicate: () => null,
   add_download: () => 'new',
+  // A small fake site for the site grabber: /docs/ links to two levels of pages, files and another site.
+  scan_page: (a) => {
+    const url = String(a.url);
+    const u = new URL(url);
+    const level = (u.pathname.match(/\/p\d/g) ?? []).length;
+    const links = [
+      { url: `${u.origin}${u.pathname.replace(/\/?$/, '/')}a${level}.zip`, tag: 'a', text: 'zip' },
+      { url: `${u.origin}${u.pathname.replace(/\/?$/, '/')}b${level}.pdf`, tag: 'a', text: 'pdf' },
+      { url: `${u.origin}/style.css`, tag: 'link', text: null },
+      { url: 'https://other.example.org/elsewhere.html', tag: 'a', text: 'other site' },
+      ...(level < 3 ? [1, 2].map((n) => ({ url: `${u.origin}${u.pathname.replace(/\/?$/, '/')}p${n}/index.html`, tag: 'a', text: 'page' })) : [])
+    ];
+    return { url, title: 'Mock site', isFile: false, contentType: 'text/html', links };
+  },
   auto_backups: () => ['C:/Users/Emir/AppData/Roaming/com.segirt.downloadmanager/backups', []],
   disk_space: () => ({ free: 182 * 1024 * MB, total: 953 * 1024 * MB })
 };

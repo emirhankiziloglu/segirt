@@ -23,7 +23,7 @@ import {
 import { Copy, ExternalLink, File, FolderOpen, Globe, KeyRound, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
 import type { Download } from '../types';
 import { api } from '../lib/api';
-import { t } from '../lib/i18n';
+import { t, tc } from '../lib/i18n';
 import { bytes, dateTime, duration, percent, percentText, speed } from '../lib/format';
 import { categoryInfo, priorityLabel } from '../lib/model';
 import { run, useApp } from '../lib/store';
@@ -278,7 +278,7 @@ function SegmentsTab({ d }: { d: Download }) {
         <TableHead>
           <TableRow>
             <TableCell>#</TableCell>
-            <TableCell>{t('Start')}</TableCell>
+            <TableCell>{tc('segment', 'Start')}</TableCell>
             <TableCell>{t('End')}</TableCell>
             <TableCell>{t('Downloaded')}</TableCell>
             <TableCell sx={{ width: 90 }}>{t('Progress')}</TableCell>
