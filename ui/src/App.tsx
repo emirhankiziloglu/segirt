@@ -25,13 +25,18 @@ import type { AddRequest, Download } from './types';
 import { api } from './lib/api';
 import { t } from './lib/i18n';
 import { CATEGORIES, PROGRAM_FILE, inView, type View } from './lib/model';
-import { dismissToast, initMain, run, selectDownload, useApp } from './lib/store';
+import { closeAdd, dismissToast, goTo, initMain, openAdd as openAddDialog, openSettings, run, selectDownload, useApp } from './lib/store';
 import { Sidebar } from './components/Sidebar';
 import { DownloadTable, type RowActions } from './components/DownloadTable';
 import { DetailsDrawer } from './components/DetailsDrawer';
 import { StatusBar } from './components/StatusBar';
 import { AddDialog, PendingHost } from './components/PendingHost';
-import { SettingsView, type SettingsSection } from './components/SettingsView';
+import { SettingsView } from './components/SettingsView';
+import { LinkGrabberPage } from './components/pages/LinkGrabber';
+import { RssPage } from './components/pages/Rss';
+import { SearchPage } from './components/pages/Search';
+import { StatsPage } from './components/pages/Stats';
+import { HistoryPage } from './components/pages/History';
 import { EmptyState } from './components/common';
 import { shadow } from './theme';
 import { Flex } from './components/Flex';
@@ -152,10 +157,11 @@ export function App() {
   const [detailsId, setDetailsId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Download | null>(null);
   const [confirmOpen, setConfirmOpen] = useState<Download | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [addRequest, setAddRequest] = useState<AddRequest | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [section, setSection] = useState<SettingsSection>('general');
+  const page = useApp((s) => s.page);
+  const section = useApp((s) => s.settingsSection);
+  const addOpen = useApp((s) => s.addOpen);
+  const addRequest = useApp((s) => s.addRequest);
+  const settingsOpen = page === 'settings';
   const [bulkMenu, setBulkMenu] = useState<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -165,17 +171,14 @@ export function App() {
 
   useEffect(() => {
     if (!selectId) return;
-    setSettingsOpen(false);
+    goTo('downloads');
     setView('all');
     setSelected(selectId);
     setDetailsId(selectId);
     selectDownload(null);
   }, [selectId]);
 
-  const openAdd = useCallback((r: AddRequest | null) => {
-    setAddRequest(r);
-    setAddOpen(true);
-  }, []);
+  const openAdd = useCallback((r: AddRequest | null) => openAddDialog(r), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -186,11 +189,11 @@ export function App() {
           openAdd(null);
         } else if (k === 'f') {
           e.preventDefault();
-          setSettingsOpen(false);
+          goTo('downloads');
           setTimeout(() => searchRef.current?.focus(), 0);
         } else if (e.key === ',') {
           e.preventDefault();
-          setSettingsOpen(true);
+          openSettings();
         }
       }
     };
@@ -255,13 +258,12 @@ export function App() {
     <Box sx={(t) => ({ display: 'flex', height: '100vh', bgcolor: t.vars.palette.background.frame })}>
       <Sidebar
         view={view}
+        page={page}
         onView={(v) => {
           setView(v);
-          setSettingsOpen(false);
+          goTo('downloads');
         }}
         onAdd={() => openAdd(null)}
-        onSettings={() => setSettingsOpen(true)}
-        settingsOpen={settingsOpen}
       />
       <Box
         component="main"
@@ -287,9 +289,17 @@ export function App() {
               </Typography>
             </Flex>
             <Box sx={{ flex: 1, minHeight: 0 }}>
-              <SettingsView section={section} onSection={setSection} />
+              <SettingsView section={section} onSection={(id) => openSettings(id)} />
             </Box>
           </>
+        ) : page !== 'downloads' ? (
+          <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            {page === 'grabber' && <LinkGrabberPage />}
+            {page === 'rss' && <RssPage />}
+            {page === 'search' && <SearchPage />}
+            {page === 'stats' && <StatsPage />}
+            {page === 'history' && <HistoryPage />}
+          </Box>
         ) : (
           <>
             <Flex direction="row" alignItems="center" spacing={3} sx={{ px: 6, pt: 5, pb: 4, flexWrap: 'wrap', rowGap: 3 }}>
@@ -382,14 +392,8 @@ export function App() {
       <DetailsDrawer d={details} onClose={() => setDetailsId(null)} onRemove={setRemoving} onOpen={openFile} />
       <RemoveDialog d={removing} onClose={() => setRemoving(null)} />
       <ConfirmOpenDialog d={confirmOpen} onClose={() => setConfirmOpen(null)} />
-      <AddDialog request={addRequest} open={addOpen} onClose={() => setAddOpen(false)} />
-      <PendingHost
-        onAddRequest={openAdd}
-        onSetupBrowser={() => {
-          setSection('browser');
-          setSettingsOpen(true);
-        }}
-      />
+      <AddDialog request={addRequest} open={addOpen} onClose={closeAdd} />
+      <PendingHost onAddRequest={openAdd} onSetupBrowser={() => openSettings('browser')} />
       <Toasts />
     </Box>
   );

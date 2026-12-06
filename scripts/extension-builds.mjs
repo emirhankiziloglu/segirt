@@ -58,6 +58,20 @@ for (const file of listFiles(firefox)) {
     changed++;
   }
 }
+// Drop folders left empty by removed files: an empty _locales/<lang> folder makes
+// browsers refuse to load the extension ("catalog file is missing").
+function pruneEmpty(dir) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!e.isDirectory()) continue;
+    const p = path.join(dir, e.name);
+    pruneEmpty(p);
+    if (fs.readdirSync(p).length === 0) {
+      fs.rmdirSync(p);
+      changed++;
+    }
+  }
+}
+if (fs.existsSync(firefox)) pruneEmpty(firefox);
 
 console.log(`Firefox extension -> ${path.relative(root, firefox)}${changed ? ` (${changed} file${changed === 1 ? '' : 's'} updated)` : ' (up to date)'}`);
 

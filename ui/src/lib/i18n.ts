@@ -41,7 +41,15 @@ export async function loadLanguage(setting: string | undefined): Promise<Lang> {
 }
 
 export function t(key: string, vars?: Record<string, string | number>): string {
-  let s = dictionary[key] || key;
+  return fill(dictionary[key] || key, vars);
+}
+
+/** Translation with a context, for words whose meaning depends on where they appear ("Seeds|Torrent"). */
+export function tc(context: string, key: string, vars?: Record<string, string | number>): string {
+  return fill(dictionary[`${context}|${key}`] || key, vars);
+}
+
+function fill(s: string, vars?: Record<string, string | number>): string {
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }

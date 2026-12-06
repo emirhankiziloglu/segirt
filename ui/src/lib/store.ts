@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { api, errorText } from './api';
 import { loadLanguage, t } from './i18n';
 import type { AddRequest, BridgeStatus, Download, GlobalStats, Pending, PowerCountdown, Settings } from '../types';
+import type { Page } from './model';
 
 export interface Toast {
   id: number;
@@ -24,6 +25,12 @@ export interface AppState {
   selectId: string | null;
   /** Bumped when the language changes so the whole tree re-renders with new strings. */
   langRev: number;
+  /** Navigation: which screen is open, and the settings section shown when it is settings. */
+  page: Page;
+  settingsSection: string;
+  /** The add-link dialog: open state and an optional pre-filled request. */
+  addOpen: boolean;
+  addRequest: AddRequest | null;
 }
 
 let state: AppState = {
@@ -38,7 +45,11 @@ let state: AppState = {
   toasts: [],
   version: '',
   selectId: null,
-  langRev: 0
+  langRev: 0,
+  page: 'downloads',
+  settingsSection: 'appearance',
+  addOpen: false,
+  addRequest: null
 };
 
 const listeners = new Set<() => void>();
@@ -123,6 +134,25 @@ export async function patchSettings(patch: Partial<Settings>) {
   const s = state.settings;
   if (!s) return;
   return saveSettings({ ...s, ...patch });
+}
+
+/** Opens a top-level screen. */
+export function goTo(page: Page) {
+  set({ page });
+}
+
+/** Opens settings, optionally at a section id (see components/SettingsView.tsx). */
+export function openSettings(section?: string) {
+  set({ page: 'settings', ...(section ? { settingsSection: section } : {}) });
+}
+
+/** Opens the add-link dialog, optionally pre-filled. */
+export function openAdd(request: AddRequest | null = null) {
+  set({ addOpen: true, addRequest: request });
+}
+
+export function closeAdd() {
+  set({ addOpen: false });
 }
 
 export function selectDownload(id: string | null) {

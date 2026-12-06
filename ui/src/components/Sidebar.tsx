@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import { Box, Button, List, ListItemButton, Typography } from '@mui/material';
-import { CheckCircle2, CircleStop, Download as DownloadIcon, Layers, Plus, Settings as SettingsIcon } from 'lucide-react';
+import { BarChart3, CheckCircle2, CircleStop, Download as DownloadIcon, History, Layers, Link2, Plus, Rss, Search, Settings as SettingsIcon } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { CATEGORIES, inView, type View } from '../lib/model';
+import { CATEGORIES, inView, type Page, type View } from '../lib/model';
 import { t } from '../lib/i18n';
 import { count } from '../lib/format';
-import { useApp } from '../lib/store';
+import { goTo, openSettings, useApp } from '../lib/store';
 import { IconBox, SegirtMark } from './common';
 import { Flex } from './Flex';
 
@@ -57,17 +57,25 @@ function NavItem({
 
 export function Sidebar({
   view,
+  page,
   onView,
-  onAdd,
-  onSettings,
-  settingsOpen
+  onAdd
 }: {
   view: View;
+  page: Page;
   onView: (v: View) => void;
   onAdd: () => void;
-  onSettings: () => void;
-  settingsOpen: boolean;
 }) {
+  const settingsOpen = page === 'settings';
+  const onDownloads = page === 'downloads';
+  const s = useApp((x) => x.settings);
+  const tools: { p: Page; icon: LucideIcon; label: string; show: boolean }[] = [
+    { p: 'grabber', icon: Link2, label: t('Link grabber'), show: true },
+    { p: 'rss', icon: Rss, label: t('RSS'), show: s?.rssEnabled !== false },
+    { p: 'search', icon: Search, label: t('Torrent search'), show: s?.torrentEnabled !== false },
+    { p: 'stats', icon: BarChart3, label: t('Statistics'), show: s?.showStats !== false },
+    { p: 'history', icon: History, label: t('History'), show: s?.showHistory !== false && s?.historyEnabled !== false }
+  ];
   const downloads = useApp((s) => s.downloads);
   const version = useApp((s) => s.version);
   const counts = useMemo(() => {
@@ -113,7 +121,7 @@ export function Sidebar({
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', mx: -1, px: 1 }}>
         <List disablePadding>
           {main.map((m) => (
-            <NavItem key={m.v} icon={m.icon} label={m.label} n={counts[m.v]} active={!settingsOpen && view === m.v} onClick={() => onView(m.v)} />
+            <NavItem key={m.v} icon={m.icon} label={m.label} n={counts[m.v]} active={onDownloads && view === m.v} onClick={() => onView(m.v)} />
           ))}
         </List>
         <Typography variant="caption" color="text.secondary" component="h2" sx={{ display: 'block', px: 2, mt: 4, mb: 1.5 }}>
@@ -121,13 +129,23 @@ export function Sidebar({
         </Typography>
         <List disablePadding>
           {CATEGORIES.map((c) => (
-            <NavItem key={c.key} icon={c.icon} label={t(c.label)} n={counts[c.key]} active={!settingsOpen && view === c.key} onClick={() => onView(c.key)} />
+            <NavItem key={c.key} icon={c.icon} label={t(c.label)} n={counts[c.key]} active={onDownloads && view === c.key} onClick={() => onView(c.key)} />
           ))}
+        </List>
+        <Typography variant="caption" color="text.secondary" component="h2" sx={{ display: 'block', px: 2, mt: 4, mb: 1.5 }}>
+          {t('Tools')}
+        </Typography>
+        <List disablePadding>
+          {tools
+            .filter((x) => x.show)
+            .map((x) => (
+              <NavItem key={x.p} icon={x.icon} label={x.label} active={page === x.p} onClick={() => goTo(x.p)} />
+            ))}
         </List>
       </Box>
 
       <List disablePadding sx={{ pt: 2 }}>
-        <NavItem icon={SettingsIcon} label={t('Settings')} active={settingsOpen} onClick={onSettings} />
+        <NavItem icon={SettingsIcon} label={t('Settings')} active={settingsOpen} onClick={() => openSettings()} />
       </List>
       <Typography variant="caption" color="text.secondary" sx={{ px: 2, pt: 1.5 }}>
         {version ? `Segirt ${version}` : ''}
