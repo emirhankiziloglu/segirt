@@ -89,7 +89,26 @@ fn launch() -> bool {
         .stderr(Stdio::null());
     #[cfg(windows)]
     {
+        use std::os::windows::io::AsRawHandle;
         use std::os::windows::process::CommandExt;
+        // CreateProcess inherits every inheritable handle, including the pipes
+        // the browser gave this host. The app would keep them open and the
+        // browser would wait for it, so stop them from being inherited first.
+        for handle in [
+            std::io::stdin().as_raw_handle(),
+            std::io::stdout().as_raw_handle(),
+            std::io::stderr().as_raw_handle(),
+        ] {
+            if !handle.is_null() {
+                unsafe {
+                    windows_sys::Win32::Foundation::SetHandleInformation(
+                        handle as _,
+                        windows_sys::Win32::Foundation::HANDLE_FLAG_INHERIT,
+                        0,
+                    );
+                }
+            }
+        }
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;

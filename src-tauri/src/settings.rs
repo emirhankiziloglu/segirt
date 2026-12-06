@@ -307,7 +307,7 @@ impl Default for Settings {
             backdrop_material: "auto".into(),
             transparency_level: 1,
             download_dir: String::new(),
-            organize_by_category: false,
+            organize_by_category: true,
             category_folders: std::collections::BTreeMap::new(),
             custom_categories: Vec::new(),
             category_extensions: std::collections::BTreeMap::new(),
@@ -1771,5 +1771,21 @@ mod tests {
             ..Default::default()
         };
         assert!(!chosen.normalized().ask_before_starting_programs);
+    }
+}
+
+#[cfg(test)]
+mod segirt_defaults {
+    use super::*;
+
+    #[test]
+    fn segirt_defaults() {
+        let s = Settings::default();
+        assert!(s.organize_by_category, "downloads go to category folders");
+        assert_eq!(s.language, "tr");
+        assert_eq!(s.when_done, "nothing", "no power action unless chosen");
+        assert_eq!(s.bridge_port, DEFAULT_BRIDGE_PORT);
+        assert!(s.close_to_tray);
+        assert!(!s.cloud_scan && !s.auto_update);
     }
 }
