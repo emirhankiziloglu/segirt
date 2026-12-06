@@ -4,9 +4,9 @@ use std::process::{Command, Stdio};
 
 use serde_json::{json, Value};
 
-pub const HOST_NAME: &str = "com.multron.downloadmanager";
-pub const CHROMIUM_ID: &str = "ielbgieljlboakmkjbcclbbcdamibmed";
-pub const FIREFOX_ID: &str = "multron-dm@multron.community";
+pub const HOST_NAME: &str = "com.segirt.downloadmanager";
+pub const CHROMIUM_ID: &str = "afjdfgobmpjmokondhhiekhkpnniidfa";
+pub const FIREFOX_ID: &str = "segirt@segirt.app";
 
 pub fn is_invocation(args: &[String]) -> bool {
     let manifest = format!("{HOST_NAME}.json");
@@ -63,7 +63,7 @@ fn host_path(data_dir: &Path) -> Option<PathBuf> {
             let binary = std::env::current_exe()
                 .ok()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-                .unwrap_or_else(|| "multron-download-manager".into());
+                .unwrap_or_else(|| "segirt".into());
             let script = data_dir.join("native-host").join("flatpak-launcher.sh");
             write_if_changed(&script, &crate::sandbox::flatpak_launcher(&id, &binary));
             #[cfg(unix)]
@@ -128,14 +128,14 @@ fn manifests(exe: &Path, trusted: &[String]) -> (String, String) {
     let path = exe.to_string_lossy();
     let chromium = json!({
         "name": HOST_NAME,
-        "description": "Starts Multron Download Manager for its browser extension",
+        "description": "Starts Segirt for its browser extension",
         "path": path,
         "type": "stdio",
         "allowed_origins": chromium_origins(trusted),
     });
     let firefox = json!({
         "name": HOST_NAME,
-        "description": "Starts Multron Download Manager for its browser extension",
+        "description": "Starts Segirt for its browser extension",
         "path": path,
         "type": "stdio",
         "allowed_extensions": [FIREFOX_ID],
@@ -410,7 +410,7 @@ mod tests {
         ])));
         assert!(is_invocation(&s(&[
             "mdm",
-            "/x/com.multron.downloadmanager.json",
+            "/x/com.segirt.downloadmanager.json",
             FIREFOX_ID
         ])));
         assert!(!is_invocation(&s(&["mdm.exe", "--minimized"])));
@@ -429,14 +429,14 @@ mod tests {
             )
             .unwrap();
         }
-        let exe = Path::new("/opt/mdm/multron-download-manager");
+        let exe = Path::new("/opt/mdm/segirt");
         register_flatpaks(&home, exe, &[]);
         let wrapper = crate::flatpak::wrapper_path(&home, "com.google.Chrome");
         assert!(std::fs::read_to_string(&wrapper)
             .unwrap()
-            .contains("flatpak-spawn --host '/opt/mdm/multron-download-manager'"));
+            .contains("flatpak-spawn --host '/opt/mdm/segirt'"));
         let chrome: Value = serde_json::from_str(
-            &std::fs::read_to_string(home.join(".var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts/com.multron.downloadmanager.json")).unwrap(),
+            &std::fs::read_to_string(home.join(".var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts/com.segirt.downloadmanager.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(chrome["path"], wrapper.to_string_lossy().as_ref());
@@ -445,21 +445,21 @@ mod tests {
             format!("chrome-extension://{CHROMIUM_ID}/")
         );
         let sandboxed: Value = serde_json::from_str(
-            &std::fs::read_to_string(home.join(".var/app/org.mozilla.firefox/.mozilla/native-messaging-hosts/com.multron.downloadmanager.json")).unwrap(),
+            &std::fs::read_to_string(home.join(".var/app/org.mozilla.firefox/.mozilla/native-messaging-hosts/com.segirt.downloadmanager.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(sandboxed["allowed_extensions"][0], FIREFOX_ID);
         let host: Value = serde_json::from_str(
             &std::fs::read_to_string(
-                home.join(".mozilla/native-messaging-hosts/com.multron.downloadmanager.json"),
+                home.join(".mozilla/native-messaging-hosts/com.segirt.downloadmanager.json"),
             )
             .unwrap(),
         )
         .unwrap();
-        assert_eq!(host["path"], "/opt/mdm/multron-download-manager");
+        assert_eq!(host["path"], "/opt/mdm/segirt");
         unregister_flatpaks(&home);
         assert!(!wrapper.exists());
-        assert!(!home.join(".var/app/org.mozilla.firefox/.mozilla/native-messaging-hosts/com.multron.downloadmanager.json").exists());
+        assert!(!home.join(".var/app/org.mozilla.firefox/.mozilla/native-messaging-hosts/com.segirt.downloadmanager.json").exists());
         let _ = std::fs::remove_dir_all(&home);
     }
 

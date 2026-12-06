@@ -26,7 +26,7 @@ fn build_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<Wry>> {
 pub fn create(app: &AppHandle, lang: &str) -> tauri::Result<()> {
     let menu = build_menu(app, lang)?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("Multron Download Manager")
+        .tooltip("Segirt")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -245,7 +245,7 @@ pub fn set_progress(app: &AppHandle, progress: OverallProgress) {
 pub fn set_tooltip(app: &AppHandle, stats: &GlobalStats) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let text = if stats.active == 0 && stats.download_speed == 0 && stats.upload_speed == 0 {
-            "Multron Download Manager".to_string()
+            "Segirt".to_string()
         } else {
             let pct = stats
                 .progress
@@ -253,7 +253,7 @@ pub fn set_tooltip(app: &AppHandle, stats: &GlobalStats) {
                 .map(|p| format!("{p}% · "))
                 .unwrap_or_default();
             format!(
-                "Multron Download Manager · {pct}↓ {} · ↑ {} · {} active",
+                "Segirt · {pct}↓ {} · ↑ {} · {} active",
                 human_speed(stats.download_speed),
                 human_speed(stats.upload_speed),
                 stats.active

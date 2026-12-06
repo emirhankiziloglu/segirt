@@ -338,7 +338,7 @@ mod tests {
     #[ignore]
     async fn live_search_on_built_in_sites() {
         let client = reqwest::Client::builder()
-            .user_agent("MultronDM")
+            .user_agent("SegirtDM")
             .build()
             .unwrap();
         let out = search(&client, &Settings::default(), "debian", &[]).await;

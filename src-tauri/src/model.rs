@@ -182,6 +182,9 @@ pub struct DownloadRecord {
     pub cloud_before: Option<(String, Option<String>)>,
     #[serde(default)]
     pub queue_order: i64,
+    /// Queue priority: 1 high, 0 normal, -1 low. Higher runs first.
+    #[serde(default)]
+    pub priority: i8,
     #[serde(default)]
     pub media: Option<MediaOptions>,
     #[serde(default)]

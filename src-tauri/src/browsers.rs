@@ -32,9 +32,9 @@ struct Known {
 const FIREFOX_PAGE: &str = "about:debugging#/runtime/this-firefox";
 
 pub const FIREFOX_STORE: &str =
-    "https://addons.mozilla.org/firefox/addon/multron-download-manager/";
-const AMO_API: &str = "https://addons.mozilla.org/api/v5/addons/addon/multron-download-manager";
-const XPI_NAME: &str = "multron-download-manager-firefox.xpi";
+    "https://addons.mozilla.org/firefox/addon/segirt/";
+const AMO_API: &str = "https://addons.mozilla.org/api/v5/addons/addon/segirt";
+const XPI_NAME: &str = "segirt-firefox.xpi";
 
 fn signed_file(json: &serde_json::Value) -> Option<(String, String)> {
     let file = &json["file"];
@@ -63,7 +63,14 @@ pub fn xpi_dir(app: &AppHandle, browser: &Browser) -> Result<PathBuf> {
     app.path().app_data_dir().context("no app data dir")
 }
 
+/// Segirt's Firefox add-on is not signed by Mozilla or listed on AMO yet.
+pub const AMO_PUBLISHED: bool = false;
+
 pub async fn download_signed_xpi(client: &reqwest::Client, dir: &Path) -> Result<PathBuf> {
+    anyhow::ensure!(
+        AMO_PUBLISHED,
+        "Segirt's Firefox add-on is not on addons.mozilla.org yet. Load it as a temporary add-on from the browser-extension-firefox folder."
+    );
     let version = env!("CARGO_PKG_VERSION")
         .split('-')
         .next()
@@ -831,6 +838,10 @@ pub fn open_page(browser: &Browser) -> Result<()> {
 
 pub fn open_store(browser: &Browser) -> Result<()> {
     anyhow::ensure!(
+        AMO_PUBLISHED,
+        "Segirt's browser extension is not in a store yet. Load it from the extension folder."
+    );
+    anyhow::ensure!(
         browser.engine == "firefox",
         "{} has no add-on store listing",
         browser.name
@@ -1019,12 +1030,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn expands_environment_variables() {
-        std::env::set_var("MULTRON_TEST_DIR", "C:\\x");
+        std::env::set_var("SEGIRT_TEST_DIR", "C:\\x");
         assert_eq!(
-            expand_env("%MULTRON_TEST_DIR%\\a.exe").as_deref(),
+            expand_env("%SEGIRT_TEST_DIR%\\a.exe").as_deref(),
             Some("C:\\x\\a.exe")
         );
-        assert_eq!(expand_env("%MULTRON_MISSING_VAR%\\a.exe"), None);
+        assert_eq!(expand_env("%SEGIRT_MISSING_VAR%\\a.exe"), None);
         assert_eq!(expand_env("plain").as_deref(), Some("plain"));
     }
 

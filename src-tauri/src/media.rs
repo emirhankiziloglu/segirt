@@ -2961,7 +2961,7 @@ mod tests {
 
     #[tokio::test]
     async fn answers_a_recent_lookup_from_memory() {
-        let dir = std::env::temp_dir().join(format!("multron-probe-cache-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("segirt-probe-cache-{}", std::process::id()));
         let tools = Tools::new(dir.clone(), reqwest::Client::new());
         let url = "https://example.com/watch?v=abc";
         tools.remember_info(
@@ -2979,7 +2979,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_cancelled_reuse_removes_its_temp_file() {
-        let dir = std::env::temp_dir().join(format!("multron-reuse-temp-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("segirt-reuse-temp-{}", std::process::id()));
         let path = dir.join("info.json");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(&path, b"{}").unwrap();
@@ -2996,7 +2996,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_cancelled_lookup_leaves_nothing_behind() {
-        let dir = std::env::temp_dir().join(format!("multron-probe-gate-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("segirt-probe-gate-{}", std::process::id()));
         let tools = Tools::new(dir.clone(), reqwest::Client::new());
         let url = "https://example.com/watch?v=gate";
         let first = ProbeTurn::new(&tools.probing, url);
@@ -3014,7 +3014,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "downloads yt-dlp from GitHub"]
     async fn live_installs_and_updates_ytdlp() {
-        let dir = std::env::temp_dir().join(format!("multron-ytdlp-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("segirt-ytdlp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let tools = Tools::new(dir.clone(), reqwest::Client::new());
         let first = tools.install_ytdlp(|_| {}).await.expect("first install");
@@ -3032,7 +3032,7 @@ mod tests {
 
     #[test]
     fn moves_old_tools_into_their_own_folders() {
-        let dir = std::env::temp_dir().join(format!("multron-tools-move-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("segirt-tools-move-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for name in [exe("ffmpeg"), exe("ffprobe"), exe("deno"), exe("yt-dlp")] {
@@ -3139,7 +3139,7 @@ mod tests {
         let managed = std::env::var_os("APPDATA")
             .map(|a| {
                 PathBuf::from(a)
-                    .join("com.multron.downloadmanager")
+                    .join("com.segirt.downloadmanager")
                     .join("tools")
             })
             .map(|d| d.join("ffmpeg"))
@@ -3150,8 +3150,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "reads a YouTube video's formats"]
     async fn live_quality_sizes() {
-        let tools = PathBuf::from(std::env::var("MULTRON_TOOLS_DIR").expect("MULTRON_TOOLS_DIR"));
-        let url = std::env::var("MULTRON_TEST_URL").expect("MULTRON_TEST_URL");
+        let tools = PathBuf::from(std::env::var("SEGIRT_TOOLS_DIR").expect("SEGIRT_TOOLS_DIR"));
+        let url = std::env::var("SEGIRT_TEST_URL").expect("SEGIRT_TEST_URL");
         let info = Tools::new(tools, reqwest::Client::new())
             .probe(&url, None, "")
             .await
@@ -3169,10 +3169,10 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "looks a video up with yt-dlp"]
     async fn live_reuses_the_size_info() {
-        let tools = PathBuf::from(std::env::var("MULTRON_TOOLS_DIR").expect("MULTRON_TOOLS_DIR"));
-        let url = std::env::var("MULTRON_REUSE_URL")
+        let tools = PathBuf::from(std::env::var("SEGIRT_TOOLS_DIR").expect("SEGIRT_TOOLS_DIR"));
+        let url = std::env::var("SEGIRT_REUSE_URL")
             .unwrap_or_else(|_| "https://archive.org/details/BigBuckBunny_124".into());
-        let dir = std::env::temp_dir().join(format!("multron-reuse-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("segirt-reuse-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let lookup = Tools::new(tools.clone(), reqwest::Client::new());
         let started = std::time::Instant::now();
@@ -3217,10 +3217,10 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
     #[ignore = "downloads a YouTube video with the multi-connection engine"]
     async fn live_youtube_engine_qualities() {
-        let tools = PathBuf::from(std::env::var("MULTRON_TOOLS_DIR").expect("MULTRON_TOOLS_DIR"));
-        let out = PathBuf::from(std::env::var("MULTRON_TEST_DIR").expect("MULTRON_TEST_DIR"));
-        let url = std::env::var("MULTRON_TEST_URL").expect("MULTRON_TEST_URL");
-        let qualities = std::env::var("MULTRON_QUALITIES").unwrap_or_else(|_| "1080".into());
+        let tools = PathBuf::from(std::env::var("SEGIRT_TOOLS_DIR").expect("SEGIRT_TOOLS_DIR"));
+        let out = PathBuf::from(std::env::var("SEGIRT_TEST_DIR").expect("SEGIRT_TEST_DIR"));
+        let url = std::env::var("SEGIRT_TEST_URL").expect("SEGIRT_TEST_URL");
+        let qualities = std::env::var("SEGIRT_QUALITIES").unwrap_or_else(|_| "1080".into());
         let client = reqwest::Client::builder().http1_only().build().unwrap();
         for quality in qualities.split(',') {
             let dir = out.join(format!("engine-{quality}"));
@@ -3230,7 +3230,7 @@ mod tests {
                 url: url.clone(),
                 dir: dir.clone(),
                 quality: quality.into(),
-                container: std::env::var("MULTRON_CONTAINER").unwrap_or_else(|_| "mp4".into()),
+                container: std::env::var("SEGIRT_CONTAINER").unwrap_or_else(|_| "mp4".into()),
                 playlist: false,
                 fragments: 8,
                 rate_limit: 0,
@@ -3313,11 +3313,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "downloads a YouTube video in every quality"]
     async fn live_youtube_qualities() {
-        let tools = PathBuf::from(std::env::var("MULTRON_TOOLS_DIR").expect("MULTRON_TOOLS_DIR"));
-        let out = PathBuf::from(std::env::var("MULTRON_TEST_DIR").expect("MULTRON_TEST_DIR"));
-        let url = std::env::var("MULTRON_TEST_URL")
+        let tools = PathBuf::from(std::env::var("SEGIRT_TOOLS_DIR").expect("SEGIRT_TOOLS_DIR"));
+        let out = PathBuf::from(std::env::var("SEGIRT_TEST_DIR").expect("SEGIRT_TEST_DIR"));
+        let url = std::env::var("SEGIRT_TEST_URL")
             .unwrap_or_else(|_| "https://www.youtube.com/watch?v=o6ALnu6XZEo".into());
-        let qualities = std::env::var("MULTRON_QUALITIES")
+        let qualities = std::env::var("SEGIRT_QUALITIES")
             .unwrap_or_else(|_| "best,1080,720,480,audio-m4a,audio-mp3".into());
         for quality in qualities.split(',') {
             let dir = out.join(quality);
@@ -3327,7 +3327,7 @@ mod tests {
                 url: url.clone(),
                 dir: dir.clone(),
                 quality: quality.into(),
-                container: std::env::var("MULTRON_CONTAINER").unwrap_or_else(|_| "mp4".into()),
+                container: std::env::var("SEGIRT_CONTAINER").unwrap_or_else(|_| "mp4".into()),
                 playlist: false,
                 fragments: 8,
                 rate_limit: 0,
@@ -3404,7 +3404,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "downloads Deno from GitHub"]
     async fn live_installs_deno() {
-        let dir = PathBuf::from(std::env::var("MULTRON_TOOLS_DIR").expect("MULTRON_TOOLS_DIR"));
+        let dir = PathBuf::from(std::env::var("SEGIRT_TOOLS_DIR").expect("SEGIRT_TOOLS_DIR"));
         let tools = Tools::new(dir, reqwest::Client::new());
         let version = tools
             .install_deno(|_| {}, &CancellationToken::new())
@@ -3419,7 +3419,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "downloads FFmpeg from GitHub"]
     async fn live_installs_ffmpeg() {
-        let dir = PathBuf::from(std::env::var("MULTRON_TOOLS_DIR").expect("MULTRON_TOOLS_DIR"));
+        let dir = PathBuf::from(std::env::var("SEGIRT_TOOLS_DIR").expect("SEGIRT_TOOLS_DIR"));
         let tools = Tools::new(dir, reqwest::Client::new());
         tools
             .install_ffmpeg(|_| {}, &CancellationToken::new())

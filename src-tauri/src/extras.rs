@@ -430,7 +430,7 @@ mod tests {
     }
 }
 
-pub const AUTO_BACKUP_PREFIX: &str = "multron-backup-";
+pub const AUTO_BACKUP_PREFIX: &str = "segirt-backup-";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

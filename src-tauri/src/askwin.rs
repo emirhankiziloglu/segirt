@@ -41,7 +41,7 @@ pub fn open_progress(app: &AppHandle, id: &str) {
             &label,
             WebviewUrl::App(format!("index.html#ask={key}").into()),
         )
-        .title("Multron Download Manager")
+        .title("Segirt")
         .inner_size(560.0, 420.0)
         .min_inner_size(440.0, 300.0)
         .background_color(background)
@@ -103,7 +103,7 @@ pub fn open_confirm(app: &AppHandle, id: &str) {
             &label,
             WebviewUrl::App(format!("index.html#confirm={key}").into()),
         )
-        .title("Multron Download Manager")
+        .title("Segirt")
         .inner_size(460.0, 440.0)
         .min_inner_size(380.0, 320.0)
         .center()
@@ -191,7 +191,7 @@ pub fn open(app: &AppHandle, req: AddRequest) {
             &label,
             WebviewUrl::App(format!("index.html#ask={key}").into()),
         )
-        .title("Multron Download Manager")
+        .title("Segirt")
         .inner_size(WIDTH, HEIGHT)
         .min_inner_size(440.0, 300.0)
         .center()

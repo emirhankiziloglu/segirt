@@ -435,7 +435,7 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     pub fn fixture(name: &str) -> Option<Vec<u8>> {
-        let dir = std::env::var_os("MULTRON_TEST_FILES")
+        let dir = std::env::var_os("SEGIRT_TEST_FILES")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Multron-test-files")

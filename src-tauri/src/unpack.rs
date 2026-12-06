@@ -416,7 +416,7 @@ fn detect(path: &Path) -> Result<Format> {
         return Ok(Format::Tar(Codec::Plain));
     }
     let Some(codec) = codec_of(&head) else {
-        bail!("this file is not an archive format Multron Download Manager can extract");
+        bail!("this file is not an archive format Segirt can extract");
     };
     let inner = decoder(codec, Box::new(File::open(path)?))
         .map(|d| read_head(d, 512))
@@ -1095,7 +1095,7 @@ mod tests {
     #[ignore = "writes and extracts a 6 GB ZIP64 archive"]
     fn extracts_a_zip64_archive_larger_than_4_gb() {
         const SIZE: u64 = 6 * 1024 * 1024 * 1024;
-        let dir = std::env::var("MULTRON_BIG_DIR")
+        let dir = std::env::var("SEGIRT_BIG_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| scratch("zip64"));
         std::fs::create_dir_all(&dir).unwrap();

@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 
-const ORDER: &[&str] = &[
-    "en", "tr", "de", "fr", "es", "it", "pt-br", "ru", "ja", "zh-cn", "zh-tw", "ko",
-];
+const ORDER: &[&str] = &["tr", "en"];
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -231,10 +229,10 @@ pub fn languages() -> Vec<String> {
 
 fn english(key: &str) -> &'static str {
     match key {
-        "show" => "Show Multron Download Manager",
+        "show" => "Show Segirt",
         "pause_all" => "Pause All",
         "resume_all" => "Resume All",
-        "quit" => "Quit",
+        "quit" => "Quit Segirt",
         "done" => "Download complete",
         "failed" => "Download failed",
         "hash_ok" => "SHA-256 verified",
@@ -311,24 +309,23 @@ mod tests {
 
     #[test]
     fn translates_from_the_language_files() {
-        assert_eq!(t("en", "quit"), "Quit");
-        assert_eq!(t("tr", "quit"), "Çıkış");
-        assert_eq!(t("de", "quit"), "Beenden");
-        assert_eq!(t("ja", "quit"), "終了");
-        assert_eq!(t("xx", "quit"), "Quit");
+        assert_eq!(t("en", "quit"), "Quit Segirt");
+        assert_eq!(t("tr", "quit"), "Segirt’ten çık");
+        assert_eq!(t("tr", "show"), "Segirt’i Göster");
+        assert_eq!(t("xx", "quit"), "Quit Segirt");
     }
 
     #[test]
     fn translates_category_names() {
-        assert_eq!(text("ru", "Video"), "Видео");
-        assert_eq!(text("tr", "Music"), "Müzik");
+        assert_eq!(text("tr", "Videos"), "Videolar");
+        assert_eq!(text("tr", "Audio"), "Ses");
         assert_eq!(text("en", "Archives"), "Archives");
     }
 
     #[test]
     fn lists_languages_in_order() {
         let codes = languages();
-        assert_eq!(codes.first().map(String::as_str), Some("en"));
+        assert_eq!(codes.first().map(String::as_str), Some("tr"));
         for code in ORDER {
             assert!(codes.iter().any(|c| c == code), "{code}.ini missing");
         }

@@ -1,6 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  let token = sessionStorage.getItem('multron-remote') || '';
+  let token = sessionStorage.getItem('segirt-remote') || '';
   let state = null;
   let filter = 'all';
   let query = '';
@@ -48,7 +48,7 @@
 
   function showLogin() {
     token = '';
-    sessionStorage.removeItem('multron-remote');
+    sessionStorage.removeItem('segirt-remote');
     clearInterval(timer);
     timer = null;
     $('app').classList.add('hidden');
@@ -70,7 +70,7 @@
     try {
       const r = await api('/api/login', { password: $('password').value });
       token = r.token;
-      sessionStorage.setItem('multron-remote', token);
+      sessionStorage.setItem('segirt-remote', token);
       $('password').value = '';
       showApp();
     } catch (err) {
@@ -101,7 +101,7 @@
 
   function render() {
     if (!state) return;
-    $('version').textContent = `Multron Download Manager ${state.version}`;
+    $('version').textContent = `Segirt ${state.version}`;
     $('sSpeed').textContent = speed(state.speed);
     $('sActive').textContent = state.active;
     $('sQueued').textContent = state.queued;

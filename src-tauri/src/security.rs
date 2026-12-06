@@ -97,10 +97,9 @@ pub fn is_program(path: &Path) -> bool {
         .is_some_and(|e| PROGRAMS.iter().any(|p| p.eq_ignore_ascii_case(e)))
 }
 
-fn own_release(url: &str) -> bool {
-    url.starts_with(
-        "https://github.com/Multron-Community/Multron-Download-Manager/releases/download/",
-    )
+fn own_release(_url: &str) -> bool {
+    // Segirt has no official release host yet, so every program gets the internet mark.
+    false
 }
 
 pub fn mark_from_internet(path: &Path, url: &str, referrer: Option<&str>) -> bool {
@@ -134,7 +133,7 @@ pub fn mark_from_internet(path: &Path, url: &str, referrer: Option<&str>) -> boo
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        let value = format!("0081;{stamp:x};Multron Download Manager;");
+        let value = format!("0081;{stamp:x};Segirt;");
         std::process::Command::new("xattr")
             .args(["-w", "com.apple.quarantine", &value])
             .arg(path)
@@ -192,15 +191,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn own_releases_are_not_marked() {
-        assert!(own_release(
-            "https://github.com/Multron-Community/Multron-Download-Manager/releases/download/v1.0.3/Multron.Download.Manager_1.0.3_aarch64.dmg"
+    fn every_release_is_marked() {
+        assert!(!own_release(
+            "https://github.com/segirt/segirt/releases/download/v1.0.3/Segirt_1.0.3_aarch64.dmg"
         ));
         assert!(!own_release(
             "https://github.com/someone/else/releases/download/v1/app.dmg"
         ));
         assert!(!own_release(
-            "https://example.com/?u=https://github.com/Multron-Community/Multron-Download-Manager/releases/download/x"
+            "https://example.com/?u=https://github.com/segirt/segirt/releases/download/x"
         ));
     }
 

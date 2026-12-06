@@ -466,7 +466,7 @@ pub trait ChunkTransform: Send + Sync {
     fn apply(&self, data: &mut [u8], offset: u64);
 }
 
-pub const APP_USER_AGENT: &str = concat!("Multron-Download-Manager/", env!("CARGO_PKG_VERSION"));
+pub const APP_USER_AGENT: &str = concat!("Segirt/", env!("CARGO_PKG_VERSION"));
 
 pub async fn probe_with_fallback(
     client: &Client,
@@ -1922,7 +1922,7 @@ pub(crate) mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
     #[ignore = "needs network access"]
     async fn engine_network_segmented_matches_single() {
-        let url = std::env::var("MULTRON_TEST_URL")
+        let url = std::env::var("SEGIRT_TEST_URL")
             .unwrap_or_else(|_| "https://nbg1-speed.hetzner.com/100MB.bin".into());
         let client = reqwest::Client::builder()
             .http1_only()

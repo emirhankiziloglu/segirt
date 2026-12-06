@@ -161,7 +161,7 @@ async fn ping(State(mgr): State<Arc<Manager>>, headers: HeaderMap) -> Json<Value
         }
     }
     Json(json!({
-        "name": "multron",
+        "name": "segirt",
         "version": env!("CARGO_PKG_VERSION"),
         "uninstall": uninstall,
         "paired": is_paired,
@@ -198,7 +198,7 @@ async fn pair(State(mgr): State<Arc<Manager>>, headers: HeaderMap) -> (StatusCod
     (
         StatusCode::ACCEPTED,
         Json(
-            json!({ "paired": false, "message": "Approve the connection in Multron Download Manager" }),
+            json!({ "paired": false, "message": "Approve the connection in Segirt" }),
         ),
     )
 }

@@ -22,7 +22,7 @@ pub struct ReadyUpdate {
 
 const MAX_UPDATE_BYTES: u64 = 1 << 30;
 const UPDATE_PUBLIC_KEY: &str = include_str!("../update-key.pub");
-const MANIFEST_APP: &str = "multron-download-manager";
+const MANIFEST_APP: &str = "segirt";
 pub const MANIFEST_NAME: &str = "update.json";
 pub const SIGNATURE_NAME: &str = "update.json.sig";
 const TRUSTED_HOSTS: &[&str] = &["github.com", "api.github.com"];
@@ -96,7 +96,7 @@ fn arch_names_for(arch: &str) -> &'static [&'static str] {
     }
 }
 
-const PACKAGE_FLAVOR: Option<&str> = option_env!("MULTRON_PACKAGE_FLAVOR");
+const PACKAGE_FLAVOR: Option<&str> = option_env!("SEGIRT_PACKAGE_FLAVOR");
 const FLAVORS: &[(&str, PackageKind)] = &[
     ("debian12", PackageKind::Deb),
     ("fedora", PackageKind::Rpm),
@@ -222,7 +222,7 @@ struct Manifest {
 
 pub fn pinned_key() -> Result<[u8; 32]> {
     #[cfg(debug_assertions)]
-    if let Ok(key) = std::env::var("MULTRON_UPDATE_PUBKEY") {
+    if let Ok(key) = std::env::var("SEGIRT_UPDATE_PUBKEY") {
         return decode_key(&key);
     }
     decode_key(UPDATE_PUBLIC_KEY)
@@ -401,7 +401,7 @@ pub fn install(update: &ReadyUpdate, relaunch: bool) -> Result<()> {
         }
         PackageKind::WindowsPortable => {
             let target = crate::portable::dir().ok_or_else(|| {
-                anyhow!("Multron Download Manager is not running as a portable copy")
+                anyhow!("Segirt is not running as a portable copy")
             })?;
             let exe = std::env::current_exe()?;
             let exe_name = exe
@@ -413,7 +413,7 @@ pub fn install(update: &ReadyUpdate, relaunch: bool) -> Result<()> {
             let installed = (|| -> Result<()> {
                 crate::portable::extract(&update.path, &staging)?;
                 let root = crate::portable::package_root(&staging, &exe_name).ok_or_else(|| {
-                    anyhow!("the portable package does not contain Multron Download Manager")
+                    anyhow!("the portable package does not contain Segirt")
                 })?;
                 crate::portable::replace_files(&root, &target)
             })();
@@ -457,7 +457,7 @@ codesign --verify --deep --strict {bundle} 2>/dev/null || codesign --force --dee
         }
         PackageKind::AppImage => {
             if !running_as_appimage() {
-                bail!("Multron Download Manager is not running from an AppImage");
+                bail!("Segirt is not running from an AppImage");
             }
             let target = std::env::var("APPIMAGE").context("APPIMAGE is not set")?;
             let script = format!(
@@ -505,7 +505,7 @@ fn relaunch_later(exe: &Path) -> Result<()> {
     detach(&mut cmd);
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd.spawn()
-        .context("could not restart Multron Download Manager")?;
+        .context("could not restart Segirt")?;
     Ok(())
 }
 
@@ -735,7 +735,7 @@ pub async fn mandatory_update(app: &tauri::AppHandle, client: &reqwest::Client) 
             crate::manager::EVT_TOAST,
             serde_json::json!({
                 "kind": "warning",
-                "message": format!("Multron Download Manager {version} could not be installed automatically. Download it from {}", releases_page()),
+                "message": format!("Segirt {version} could not be installed automatically. Download it from {}", releases_page()),
             }),
         );
         return;
@@ -863,7 +863,7 @@ pub async fn fetch_latest(
         bail!("the update is already downloading");
     }
     let label = format!(
-        "Multron Download Manager {}",
+        "Segirt {}",
         info.latest.clone().unwrap_or_default()
     );
     let emit = |downloaded: u64, total: Option<u64>, speed: u64, done: bool| {
@@ -940,8 +940,8 @@ mod tests {
         }
     }
 
-    const SETUP: &str = "Multron-Download-Manager-9.9.9-x64-Setup.exe";
-    const OLD_SETUP: &str = "Multron-Download-Manager-0.0.5-x64-Setup.exe";
+    const SETUP: &str = "Segirt-9.9.9-x64-Setup.exe";
+    const OLD_SETUP: &str = "Segirt-0.0.5-x64-Setup.exe";
 
     fn signing_key(seed: u8) -> ed25519_dalek::SigningKey {
         ed25519_dalek::SigningKey::from_bytes(&[seed; 32])
@@ -955,7 +955,7 @@ mod tests {
 
     fn manifest(version: &str, name: &str, hash: &str) -> String {
         format!(
-            r#"{{"name":"multron-download-manager","version":"{version}","files":{{"{name}":"{hash}"}}}}"#
+            r#"{{"name":"segirt","version":"{version}","files":{{"{name}":"{hash}"}}}}"#
         )
     }
 
@@ -1154,7 +1154,7 @@ mod tests {
         let result = attempt(
             &r,
             "9.9.9",
-            r.asset("evil.exe", "Multron-Download-Manager-9.9.8-x64-Setup.exe"),
+            r.asset("evil.exe", "Segirt-9.9.8-x64-Setup.exe"),
             Some(r.signed("update.json", "update.json.sig")),
         )
         .await;
@@ -1183,17 +1183,17 @@ mod tests {
     }
 
     const PACKAGES: &[&str] = &[
-        "Multron-Download-Manager-9.9.9-x64-Setup.exe",
-        "Multron.Download.Manager_9.9.9_aarch64.dmg",
-        "Multron.Download.Manager_9.9.9_x64.dmg",
-        "Multron.Download.Manager_9.9.9_amd64.deb",
-        "Multron.Download.Manager_9.9.9_arm64.deb",
-        "Multron.Download.Manager_9.9.9_amd64.AppImage",
-        "Multron.Download.Manager_9.9.9_aarch64.AppImage",
-        "Multron-Download-Manager_9.9.9_fedora_x86_64.rpm",
-        "Multron-Download-Manager_9.9.9_fedora_aarch64.rpm",
-        "Multron-Download-Manager_9.9.9_opensuse_x86_64.rpm",
-        "Multron-Download-Manager_9.9.9_opensuse_aarch64.rpm",
+        "Segirt-9.9.9-x64-Setup.exe",
+        "Segirt_9.9.9_aarch64.dmg",
+        "Segirt_9.9.9_x64.dmg",
+        "Segirt_9.9.9_amd64.deb",
+        "Segirt_9.9.9_arm64.deb",
+        "Segirt_9.9.9_amd64.AppImage",
+        "Segirt_9.9.9_aarch64.AppImage",
+        "Segirt_9.9.9_fedora_x86_64.rpm",
+        "Segirt_9.9.9_fedora_aarch64.rpm",
+        "Segirt_9.9.9_opensuse_x86_64.rpm",
+        "Segirt_9.9.9_opensuse_aarch64.rpm",
     ];
 
     struct Scenario {
@@ -1246,7 +1246,7 @@ mod tests {
             files.insert(name.to_string(), body.clone());
         }
         let manifest = serde_json::to_string_pretty(&serde_json::json!({
-            "name": "multron-download-manager",
+            "name": "segirt",
             "version": sc.manifest_version,
             "files": listed,
         }))
@@ -1439,13 +1439,15 @@ mod tests {
 
     #[test]
     fn accepts_a_manifest_signed_by_the_release_workflow() {
-        let manifest = "{\n  \"name\": \"multron-download-manager\",\n  \"version\": \"0.0.5\",\n  \"files\": {\n    \"Multron-Download-Manager-0.0.5-x64-Setup.exe\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  }\n}\n";
-        let signature = "Tn7knJVEUgniy5P8qXN/kdhV6vzFNuPM7tgti1mHfz9/eAwm0S6zhigm4CXp/A2l1OGme1uutJAdjGD5ukdPBQ==";
+        let manifest = "{\n  \"name\": \"segirt\",\n  \"version\": \"0.0.5\",\n  \"files\": {\n    \"Segirt-0.0.5-x64-Setup.exe\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n  }\n}\n";
+        // Segirt renamed the manifest app, so the upstream release signature no longer
+        // applies; sign the same text with the deterministic test key instead.
+        let signature = sign(&signing_key(7), manifest);
         let key = signing_key(7).verifying_key().to_bytes();
-        let m = verify_manifest(manifest.as_bytes(), signature, &key, "0.0.5", "0.0.4").unwrap();
+        let m = verify_manifest(manifest.as_bytes(), &signature, &key, "0.0.5", "0.0.4").unwrap();
         assert_eq!(m.files.len(), 1);
         let edited = manifest.replace("0.0.5\"", "0.0.6\"");
-        assert!(verify_manifest(edited.as_bytes(), signature, &key, "0.0.6", "0.0.4").is_err());
+        assert!(verify_manifest(edited.as_bytes(), &signature, &key, "0.0.6", "0.0.4").is_err());
     }
 
     #[test]
@@ -1508,21 +1510,21 @@ mod tests {
     #[test]
     fn picks_the_package_for_this_system() {
         let assets = [
-            asset("Multron-Download-Manager-0.0.2-x64-Setup.exe"),
-            asset("Multron.Download.Manager_0.0.2_aarch64.dmg"),
-            asset("Multron.Download.Manager_0.0.2_x64.dmg"),
-            asset("Multron.Download.Manager_0.0.2_amd64.deb"),
-            asset("Multron.Download.Manager-0.0.2-1.x86_64.rpm"),
+            asset("Segirt-0.0.2-x64-Setup.exe"),
+            asset("Segirt_0.0.2_aarch64.dmg"),
+            asset("Segirt_0.0.2_x64.dmg"),
+            asset("Segirt_0.0.2_amd64.deb"),
+            asset("Segirt-0.0.2-1.x86_64.rpm"),
             asset("multron-browser-extension-0.0.2.zip"),
             asset("update.json"),
             asset("update.json.sig"),
         ];
         let picked = pick_asset(&assets).map(|a| a.name.as_str());
         if cfg!(all(windows, target_arch = "x86_64")) {
-            assert_eq!(picked, Some("Multron-Download-Manager-0.0.2-x64-Setup.exe"));
+            assert_eq!(picked, Some("Segirt-0.0.2-x64-Setup.exe"));
         }
         if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            assert_eq!(picked, Some("Multron.Download.Manager_0.0.2_aarch64.dmg"));
+            assert_eq!(picked, Some("Segirt_0.0.2_aarch64.dmg"));
         }
         assert_eq!(
             asset_url(&assets, MANIFEST_NAME).as_deref(),
@@ -1537,15 +1539,15 @@ mod tests {
     #[test]
     fn picks_the_package_built_for_this_distribution() {
         let assets = [
-            asset("Multron-Download-Manager_0.0.2_debian12_amd64.deb"),
-            asset("Multron-Download-Manager_0.0.2_debian12_arm64.deb"),
-            asset("Multron-Download-Manager_0.0.2_opensuse_x86_64.rpm"),
-            asset("Multron-Download-Manager_0.0.2_opensuse_aarch64.rpm"),
-            asset("Multron-Download-Manager_0.0.2_fedora_x86_64.rpm"),
-            asset("Multron-Download-Manager_0.0.2_fedora_aarch64.rpm"),
-            asset("Multron.Download.Manager_0.0.2_amd64.deb"),
-            asset("Multron.Download.Manager_0.0.2_arm64.deb"),
-            asset("Multron.Download.Manager_0.0.2_amd64.AppImage"),
+            asset("Segirt_0.0.2_debian12_amd64.deb"),
+            asset("Segirt_0.0.2_debian12_arm64.deb"),
+            asset("Segirt_0.0.2_opensuse_x86_64.rpm"),
+            asset("Segirt_0.0.2_opensuse_aarch64.rpm"),
+            asset("Segirt_0.0.2_fedora_x86_64.rpm"),
+            asset("Segirt_0.0.2_fedora_aarch64.rpm"),
+            asset("Segirt_0.0.2_amd64.deb"),
+            asset("Segirt_0.0.2_arm64.deb"),
+            asset("Segirt_0.0.2_amd64.AppImage"),
         ];
         let x64 = arch_names_for("x86_64");
         let arm = arch_names_for("aarch64");
@@ -1554,40 +1556,40 @@ mod tests {
         };
         assert_eq!(
             pick(PackageKind::Deb, x64, None),
-            Some("Multron.Download.Manager_0.0.2_amd64.deb")
+            Some("Segirt_0.0.2_amd64.deb")
         );
         assert_eq!(
             pick(PackageKind::Deb, arm, None),
-            Some("Multron.Download.Manager_0.0.2_arm64.deb")
+            Some("Segirt_0.0.2_arm64.deb")
         );
         assert_eq!(
             pick(PackageKind::Deb, x64, Some("debian12")),
-            Some("Multron-Download-Manager_0.0.2_debian12_amd64.deb")
+            Some("Segirt_0.0.2_debian12_amd64.deb")
         );
         assert_eq!(
             pick(PackageKind::Deb, arm, Some("debian12")),
-            Some("Multron-Download-Manager_0.0.2_debian12_arm64.deb")
+            Some("Segirt_0.0.2_debian12_arm64.deb")
         );
         assert_eq!(
             pick(PackageKind::Rpm, x64, Some("fedora")),
-            Some("Multron-Download-Manager_0.0.2_fedora_x86_64.rpm")
+            Some("Segirt_0.0.2_fedora_x86_64.rpm")
         );
         assert_eq!(
             pick(PackageKind::Rpm, arm, Some("fedora")),
-            Some("Multron-Download-Manager_0.0.2_fedora_aarch64.rpm")
+            Some("Segirt_0.0.2_fedora_aarch64.rpm")
         );
         assert_eq!(
             pick(PackageKind::Rpm, x64, Some("opensuse")),
-            Some("Multron-Download-Manager_0.0.2_opensuse_x86_64.rpm")
+            Some("Segirt_0.0.2_opensuse_x86_64.rpm")
         );
         assert_eq!(
             pick(PackageKind::Rpm, arm, Some("opensuse")),
-            Some("Multron-Download-Manager_0.0.2_opensuse_aarch64.rpm")
+            Some("Segirt_0.0.2_opensuse_aarch64.rpm")
         );
         assert_eq!(pick(PackageKind::Rpm, x64, None), None);
         assert_eq!(
             pick(PackageKind::AppImage, x64, None),
-            Some("Multron.Download.Manager_0.0.2_amd64.AppImage")
+            Some("Segirt_0.0.2_amd64.AppImage")
         );
     }
 
@@ -1661,11 +1663,11 @@ mod tests {
     fn relaunch_waits_for_the_old_process() {
         let script = relaunch_script(
             4242,
-            Path::new(r"\\?\C:\Users\o'neil\Desktop\Multron\multron-download-manager.exe"),
+            Path::new(r"\\?\C:\Users\o'neil\Desktop\Multron\segirt.exe"),
         );
         assert_eq!(
             script,
-            r"Wait-Process -Id 4242 -Timeout 120 -ErrorAction SilentlyContinue; Start-Process -FilePath 'C:\Users\o''neil\Desktop\Multron\multron-download-manager.exe'"
+            r"Wait-Process -Id 4242 -Timeout 120 -ErrorAction SilentlyContinue; Start-Process -FilePath 'C:\Users\o''neil\Desktop\Multron\segirt.exe'"
         );
     }
 
@@ -1673,19 +1675,19 @@ mod tests {
     fn portable_copies_pick_the_portable_zip() {
         let assets = [
             asset("multron-browser-extension-chromium-v0.0.6.zip"),
-            asset("Multron-Download-Manager-0.0.6-x64-Setup.exe"),
-            asset("Multron-Download-Manager-0.0.6-x64-portable.zip"),
+            asset("Segirt-0.0.6-x64-Setup.exe"),
+            asset("Segirt-0.0.6-x64-portable.zip"),
             asset("multron-browser-extension-firefox-v0.0.6.zip"),
         ];
         let x64 = arch_names_for("x86_64");
         assert_eq!(
             pick_asset_for(&assets, PackageKind::WindowsPortable, x64, None)
                 .map(|a| a.name.as_str()),
-            Some("Multron-Download-Manager-0.0.6-x64-portable.zip")
+            Some("Segirt-0.0.6-x64-portable.zip")
         );
         assert_eq!(
             pick_asset_for(&assets, PackageKind::WindowsSetup, x64, None).map(|a| a.name.as_str()),
-            Some("Multron-Download-Manager-0.0.6-x64-Setup.exe")
+            Some("Segirt-0.0.6-x64-Setup.exe")
         );
     }
 

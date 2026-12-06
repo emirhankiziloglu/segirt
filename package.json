@@ -1,9 +1,9 @@
 {
-  "name": "multron-download-manager",
+  "name": "segirt",
   "private": true,
   "version": "1.1.0",
   "license": "GPL-3.0-or-later",
-  "description": "Multron Download Manager - Rust + Tauri desktop app",
+  "description": "Segirt - Rust + Tauri desktop app",
   "scripts": {
     "setup": "npm install && npm --prefix frontend install",
     "tauri": "tauri",

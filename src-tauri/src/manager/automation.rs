@@ -39,6 +39,7 @@ pub struct FeedView {
 pub struct AutoState {
     applied: Option<(u64, u64, u64)>,
     when_done_armed: bool,
+    power: PowerPlan,
     rss_last: Option<Instant>,
     rss_busy: bool,
     rss: Option<RssStore>,
@@ -50,6 +51,7 @@ impl Default for AutoState {
         Self {
             applied: None,
             when_done_armed: false,
+            power: PowerPlan::default(),
             rss_last: None,
             rss_busy: false,
             rss: None,
@@ -282,7 +284,7 @@ fn inhibitor_command() -> std::process::Command {
         let mut c = std::process::Command::new("systemd-inhibit");
         c.args([
             "--what=sleep",
-            "--who=Multron Download Manager",
+            "--who=Segirt",
             "--why=Downloading",
             "--mode=block",
             "/bin/sh",
@@ -364,22 +366,137 @@ fn shell(command: &str) -> std::process::Command {
     }
 }
 
-fn system_action(action: &str) -> Result<()> {
-    let mut cmd = match action {
-        "sleep" if cfg!(windows) => shell("rundll32.exe powrprof.dll,SetSuspendState 0,1,0"),
-        "sleep" if cfg!(target_os = "macos") => shell("pmset sleepnow"),
-        "sleep" => shell("systemctl suspend"),
-        "shutdown" if cfg!(windows) => {
-            shell("shutdown /s /t 60 /c \"Multron Download Manager: downloads finished\"")
-        }
+pub const POWER_COUNTDOWN_SECS: u64 = 60;
+pub const EVT_POWER: &str = "power://countdown";
+
+/// The OS command for a power action. It never forces running programs to close:
+/// on Windows `shutdown /t N` with N > 0 implies `/f`, so Segirt counts down itself
+/// and then asks Windows with `/t 0`.
+pub fn power_command(action: &str) -> Option<&'static str> {
+    Some(match action {
+        "sleep" if cfg!(windows) => "rundll32.exe powrprof.dll,SetSuspendState 0,1,0",
+        "sleep" if cfg!(target_os = "macos") => "pmset sleepnow",
+        "sleep" => "systemctl suspend",
+        "shutdown" if cfg!(windows) => "shutdown /s /t 0",
         "shutdown" if cfg!(target_os = "macos") => {
-            shell("osascript -e 'tell app \"System Events\" to shut down'")
+            "osascript -e 'tell app \"System Events\" to shut down'"
         }
-        "shutdown" => shell("systemctl poweroff"),
-        other => bail!("unknown action {other}"),
+        "shutdown" => "systemctl poweroff",
+        "restart" if cfg!(windows) => "shutdown /r /t 0",
+        "restart" if cfg!(target_os = "macos") => {
+            "osascript -e 'tell app \"System Events\" to restart'"
+        }
+        "restart" => "systemctl reboot",
+        _ => return None,
+    })
+}
+
+/// Development builds only simulate power actions unless SEGIRT_POWER_REAL is set.
+/// SEGIRT_POWER_DRYRUN forces the simulation in release builds too.
+pub fn power_dry_run() -> bool {
+    std::env::var_os("SEGIRT_POWER_DRYRUN").is_some()
+        || (cfg!(debug_assertions) && std::env::var_os("SEGIRT_POWER_REAL").is_none())
+}
+
+fn system_action(action: &str, dry_log: Option<&Path>) -> Result<String> {
+    let Some(command) = power_command(action) else {
+        bail!("unknown action {action}");
     };
-    cmd.spawn()?;
-    Ok(())
+    if let Some(log) = dry_log {
+        use std::io::Write;
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
+        writeln!(f, "{} {action}: {command}", crate::util::now_ms())?;
+        return Ok(command.to_string());
+    }
+    shell(command).spawn()?;
+    Ok(command.to_string())
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PowerCountdown {
+    pub action: String,
+    pub deadline_ms: i64,
+    pub seconds: u64,
+    pub dry_run: bool,
+}
+
+/// What the queue-end power action should do after one check.
+#[derive(Debug, PartialEq)]
+pub enum PowerStep {
+    Idle,
+    Watching,
+    Start,
+    Wait,
+    Fire,
+    /// A watched download failed or was paused, so the action is called off.
+    Abort(String),
+    /// New work arrived during the countdown; keep watching it.
+    Restart,
+}
+
+#[derive(Default, Debug)]
+pub struct PowerPlan {
+    watched: HashSet<String>,
+    deadline: Option<Instant>,
+}
+
+impl PowerPlan {
+    /// `busy` are the downloads still running or waiting, `stopped` the ids of
+    /// failed or paused downloads.
+    pub fn step(
+        &mut self,
+        enabled: bool,
+        busy: &[String],
+        stopped: &HashSet<String>,
+        now: Instant,
+        countdown: Duration,
+    ) -> PowerStep {
+        if !enabled {
+            self.watched.clear();
+            self.deadline = None;
+            return PowerStep::Idle;
+        }
+        if let Some(id) = self.watched.iter().find(|id| stopped.contains(*id)) {
+            let id = id.clone();
+            self.watched.clear();
+            self.deadline = None;
+            return PowerStep::Abort(id);
+        }
+        if !busy.is_empty() {
+            self.watched.extend(busy.iter().cloned());
+            if self.deadline.take().is_some() {
+                return PowerStep::Restart;
+            }
+            return PowerStep::Watching;
+        }
+        if self.watched.is_empty() {
+            return PowerStep::Idle;
+        }
+        match self.deadline {
+            None => {
+                self.deadline = Some(now + countdown);
+                PowerStep::Start
+            }
+            Some(d) if now >= d => {
+                self.watched.clear();
+                self.deadline = None;
+                PowerStep::Fire
+            }
+            Some(_) => PowerStep::Wait,
+        }
+    }
+
+    pub fn cancel(&mut self) -> bool {
+        let had = self.deadline.is_some() || !self.watched.is_empty();
+        self.watched.clear();
+        self.deadline = None;
+        had
+    }
+
+    pub fn remaining(&self, now: Instant) -> Option<Duration> {
+        self.deadline.map(|d| d.saturating_duration_since(now))
+    }
 }
 
 impl Manager {
@@ -965,41 +1082,115 @@ impl Manager {
 
     fn when_done_check(self: &Arc<Self>) {
         let s = self.settings();
-        if s.when_done == "nothing" {
-            self.auto.lock().when_done_armed = false;
-            return;
-        }
-        let busy = self.entries.lock().iter().any(|e| {
-            matches!(e.rec.status, Status::Active | Status::Queued)
-                && !(e.rec.kind == Kind::Torrent && e.rec.completed_at.is_some())
-        });
-        {
+        let enabled = s.when_done != "nothing";
+        let (busy, stopped): (Vec<String>, HashSet<String>) = {
+            let entries = self.entries.lock();
+            let busy = entries
+                .iter()
+                .filter(|e| {
+                    matches!(e.rec.status, Status::Active | Status::Queued)
+                        && !(e.rec.kind == Kind::Torrent && e.rec.completed_at.is_some())
+                })
+                .map(|e| e.rec.id.clone())
+                .collect();
+            let stopped = entries
+                .iter()
+                .filter(|e| matches!(e.rec.status, Status::Failed | Status::Paused))
+                .map(|e| e.rec.id.clone())
+                .collect();
+            (busy, stopped)
+        };
+        let countdown = Duration::from_secs(POWER_COUNTDOWN_SECS);
+        let step = {
             let mut st = self.auto.lock();
-            if busy {
-                st.when_done_armed = true;
-                return;
-            }
-            if !st.when_done_armed {
-                return;
-            }
-            st.when_done_armed = false;
-        }
+            st.when_done_armed = enabled && !busy.is_empty();
+            st.power.step(enabled, &busy, &stopped, Instant::now(), countdown)
+        };
         let action = s.when_done.clone();
-        let this = self.clone();
-        tauri::async_runtime::spawn(async move {
-            let mut next = this.settings_copy();
-            next.when_done = "nothing".into();
-            let _ = this.save_settings(next).await;
-            this.persist();
-            match action.as_str() {
-                "quit" => this.app.exit(0),
-                other => {
-                    if let Err(e) = system_action(other) {
-                        this.toast("error", format!("{e:#}"));
-                    }
-                }
+        match step {
+            PowerStep::Idle | PowerStep::Watching | PowerStep::Wait => {}
+            PowerStep::Restart => {
+                let _ = self.app.emit(EVT_POWER, Option::<PowerCountdown>::None);
+                self.toast(
+                    "info",
+                    "A new download started, so the power action waits for the queue again",
+                );
             }
-        });
+            PowerStep::Start => {
+                let view = PowerCountdown {
+                    action: action.clone(),
+                    deadline_ms: crate::util::now_ms() + (POWER_COUNTDOWN_SECS * 1000) as i64,
+                    seconds: POWER_COUNTDOWN_SECS,
+                    dry_run: power_dry_run(),
+                };
+                crate::show_main_window(&self.app);
+                let _ = self.app.emit(EVT_POWER, Some(view));
+            }
+            PowerStep::Abort(id) => {
+                let name = self
+                    .entries
+                    .lock()
+                    .iter()
+                    .find(|e| e.rec.id == id)
+                    .map(|e| e.rec.name.clone())
+                    .unwrap_or_default();
+                let _ = self.app.emit(EVT_POWER, Option::<PowerCountdown>::None);
+                self.clear_when_done();
+                self.toast(
+                    "warning",
+                    format!("The power action was cancelled because {name} failed or was paused"),
+                );
+            }
+            PowerStep::Fire => {
+                let _ = self.app.emit(EVT_POWER, Option::<PowerCountdown>::None);
+                let this = self.clone();
+                tauri::async_runtime::spawn(async move {
+                    this.clear_when_done_now().await;
+                    this.persist();
+                    if action == "quit" {
+                        this.app.exit(0);
+                        return;
+                    }
+                    let log = power_dry_run().then(|| this.paths.data.join("power-dryrun.log"));
+                    match system_action(&action, log.as_deref()) {
+                        Ok(cmd) if log.is_some() => {
+                            this.toast("info", format!("Simulated power action: {cmd}"))
+                        }
+                        Ok(_) => {}
+                        Err(e) => this.toast("error", format!("{e:#}")),
+                    }
+                });
+            }
+        }
+    }
+
+    async fn clear_when_done_now(self: &Arc<Self>) {
+        let mut next = self.settings_copy();
+        next.when_done = "nothing".into();
+        let _ = self.save_settings(next).await;
+    }
+
+    fn clear_when_done(self: &Arc<Self>) {
+        let this = self.clone();
+        tauri::async_runtime::spawn(async move { this.clear_when_done_now().await });
+    }
+
+    /// Cancels the queue-end power action, including a running countdown.
+    pub fn cancel_power_action(self: &Arc<Self>) {
+        self.auto.lock().power.cancel();
+        let _ = self.app.emit(EVT_POWER, Option::<PowerCountdown>::None);
+        self.clear_when_done();
+    }
+
+    pub fn power_countdown(&self) -> Option<PowerCountdown> {
+        let action = self.settings().when_done.clone();
+        let left = self.auto.lock().power.remaining(Instant::now())?;
+        Some(PowerCountdown {
+            action,
+            deadline_ms: crate::util::now_ms() + left.as_millis() as i64,
+            seconds: POWER_COUNTDOWN_SECS,
+            dry_run: power_dry_run(),
+        })
     }
 }
 
@@ -2788,5 +2979,99 @@ mod tests {
         assert!(in_schedule(&night, 5, 6 * 60));
         assert!(!in_schedule(&night, 5, 8 * 60));
         assert!(!in_schedule(&night, 3, 23 * 60));
+    }
+}
+
+#[cfg(test)]
+mod power_tests {
+    use super::*;
+
+    fn ids(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn counts_down_after_the_queue_finishes_and_then_fires() {
+        let mut p = PowerPlan::default();
+        let t0 = Instant::now();
+        let none = HashSet::new();
+        let cd = Duration::from_secs(60);
+        assert_eq!(p.step(true, &ids(&["a", "b"]), &none, t0, cd), PowerStep::Watching);
+        assert_eq!(p.step(true, &ids(&["b"]), &none, t0, cd), PowerStep::Watching);
+        assert_eq!(p.step(true, &[], &none, t0, cd), PowerStep::Start);
+        assert_eq!(p.step(true, &[], &none, t0 + Duration::from_secs(59), cd), PowerStep::Wait);
+        assert_eq!(p.step(true, &[], &none, t0 + Duration::from_secs(60), cd), PowerStep::Fire);
+        assert_eq!(p.step(true, &[], &none, t0 + Duration::from_secs(61), cd), PowerStep::Idle);
+    }
+
+    #[test]
+    fn aborts_when_a_watched_download_fails_or_pauses() {
+        let mut p = PowerPlan::default();
+        let t0 = Instant::now();
+        let cd = Duration::from_secs(60);
+        p.step(true, &ids(&["a", "b"]), &HashSet::new(), t0, cd);
+        let stopped: HashSet<String> = ids(&["a"]).into_iter().collect();
+        assert_eq!(p.step(true, &ids(&["b"]), &stopped, t0, cd), PowerStep::Abort("a".into()));
+        assert_eq!(p.step(true, &[], &stopped, t0, cd), PowerStep::Idle);
+    }
+
+    #[test]
+    fn ignores_downloads_that_were_already_stopped_before_watching() {
+        let mut p = PowerPlan::default();
+        let t0 = Instant::now();
+        let cd = Duration::from_secs(60);
+        let stopped: HashSet<String> = ids(&["old"]).into_iter().collect();
+        assert_eq!(p.step(true, &ids(&["a"]), &stopped, t0, cd), PowerStep::Watching);
+        assert_eq!(p.step(true, &[], &stopped, t0, cd), PowerStep::Start);
+    }
+
+    #[test]
+    fn new_work_during_the_countdown_restarts_watching() {
+        let mut p = PowerPlan::default();
+        let t0 = Instant::now();
+        let none = HashSet::new();
+        let cd = Duration::from_secs(60);
+        p.step(true, &ids(&["a"]), &none, t0, cd);
+        assert_eq!(p.step(true, &[], &none, t0, cd), PowerStep::Start);
+        assert_eq!(p.step(true, &ids(&["c"]), &none, t0, cd), PowerStep::Restart);
+        assert_eq!(p.step(true, &[], &none, t0, cd), PowerStep::Start);
+    }
+
+    #[test]
+    fn turning_it_off_or_cancelling_clears_the_plan() {
+        let mut p = PowerPlan::default();
+        let t0 = Instant::now();
+        let none = HashSet::new();
+        let cd = Duration::from_secs(60);
+        p.step(true, &ids(&["a"]), &none, t0, cd);
+        p.step(true, &[], &none, t0, cd);
+        assert!(p.remaining(t0).is_some());
+        assert!(p.cancel());
+        assert_eq!(p.step(true, &[], &none, t0, cd), PowerStep::Idle);
+        p.step(true, &ids(&["a"]), &none, t0, cd);
+        assert_eq!(p.step(false, &[], &none, t0, cd), PowerStep::Idle);
+        assert_eq!(p.step(true, &[], &none, t0, cd), PowerStep::Idle);
+    }
+
+    #[test]
+    fn power_commands_never_force_programs_closed() {
+        for action in ["sleep", "shutdown", "restart"] {
+            let cmd = power_command(action).unwrap();
+            assert!(!cmd.contains("/f"), "{cmd}");
+            assert!(!cmd.contains("/t 6"), "{cmd}");
+        }
+        assert!(power_command("format c:").is_none());
+    }
+
+    #[test]
+    fn dry_run_writes_the_command_instead_of_running_it() {
+        let dir = std::env::temp_dir().join(format!("segirt-power-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("power-dryrun.log");
+        let cmd = system_action("shutdown", Some(&log)).unwrap();
+        let text = std::fs::read_to_string(&log).unwrap();
+        assert!(text.contains(&cmd));
+        assert!(text.contains("shutdown"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -211,7 +211,8 @@ pub fn run() {
             {
                 let mgr2 = mgr.clone();
                 tauri::async_runtime::spawn(async move {
-                    if (!cfg!(debug_assertions) || updates::test_mode())
+                    if updates::SELF_UPDATE
+                        && (!cfg!(debug_assertions) || updates::test_mode())
                         && mgr2.settings().auto_update
                     {
                         selfupdate::mandatory_update(&mgr2.app, &mgr2.api_client).await;
@@ -219,6 +220,9 @@ pub fn run() {
                     selfupdate::startup_check_done();
                     loop {
                         tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+                        if !updates::SELF_UPDATE {
+                            continue;
+                        }
                         let info = updates::check_app(&mgr2.api_client).await;
                         if info.has_update {
                             let _ = mgr2.app.emit("app://update", info);
@@ -329,6 +333,9 @@ pub fn run() {
             commands::appearance_support,
             commands::apply_appearance,
             commands::move_in_queue,
+            commands::set_priority,
+            commands::power_status,
+            commands::power_cancel,
             commands::smartscreen_status,
             commands::torrent_recheck,
             commands::cloud_scan_download,
@@ -405,7 +412,7 @@ pub fn run() {
             commands::quit_app,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Multron Download Manager");
+        .expect("error while building Segirt");
 
     app.run(|app, event| match event {
         #[cfg(target_os = "macos")]

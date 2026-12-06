@@ -1171,6 +1171,21 @@ pub fn move_in_queue(mgr: Mgr<'_>, id: String, to: String) -> R<()> {
 }
 
 #[tauri::command]
+pub fn set_priority(mgr: Mgr<'_>, ids: Vec<String>, priority: i8) -> R<()> {
+    mgr.set_priority(&ids, priority).map_err(anyhow_err)
+}
+
+#[tauri::command]
+pub fn power_status(mgr: Mgr<'_>) -> Option<crate::manager::automation::PowerCountdown> {
+    mgr.power_countdown()
+}
+
+#[tauri::command]
+pub fn power_cancel(mgr: Mgr<'_>) {
+    mgr.cancel_power_action();
+}
+
+#[tauri::command]
 pub async fn download_app_update(
     app: AppHandle,
     mgr: Mgr<'_>,

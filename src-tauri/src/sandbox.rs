@@ -61,7 +61,7 @@ pub fn pacman_managed() -> bool {
 fn owned_by_pacman(exe: &Path, installed: &[String]) -> bool {
     exe.starts_with("/usr")
         && installed.iter().any(|n| {
-            ["multron-download-manager-bin-", "multron-download-manager-"]
+            ["segirt-bin-", "segirt-"]
                 .iter()
                 .any(|p| {
                     n.strip_prefix(p)
@@ -101,8 +101,8 @@ mod tests {
             Some(Sandbox::Flatpak(String::new()))
         );
         assert_eq!(
-            detect(None, false, Some("multron-download-manager"), true),
-            Some(Sandbox::Snap("multron-download-manager".into()))
+            detect(None, false, Some("segirt"), true),
+            Some(Sandbox::Snap("segirt".into()))
         );
         assert_eq!(detect(None, false, Some("leftover"), false), None);
         assert_eq!(detect(None, false, None, false), None);
@@ -110,25 +110,25 @@ mod tests {
 
     #[test]
     fn recognizes_the_aur_package() {
-        let exe = Path::new("/usr/bin/multron-download-manager");
+        let exe = Path::new("/usr/bin/segirt");
         let aur = vec![
             "glibc-2.42-1".to_string(),
-            "multron-download-manager-bin-1.1.0-1".to_string(),
+            "segirt-bin-1.1.0-1".to_string(),
         ];
         assert!(owned_by_pacman(exe, &aur));
         assert!(owned_by_pacman(
             exe,
-            &["multron-download-manager-1.1.0-1".to_string()]
+            &["segirt-1.1.0-1".to_string()]
         ));
         // a home-folder copy, or no package installed
         assert!(!owned_by_pacman(
-            Path::new("/home/me/Apps/multron-download-manager"),
+            Path::new("/home/me/Apps/segirt"),
             &aur
         ));
         assert!(!owned_by_pacman(
             exe,
             &[
-                "multron-download-manager-git-r1-1".to_string(),
+                "segirt-git-r1-1".to_string(),
                 "glibc-2.42-1".to_string()
             ]
         ));
@@ -137,24 +137,24 @@ mod tests {
 
     #[test]
     fn points_browsers_at_the_stable_snap_folder() {
-        let root = Path::new("/snap/multron-download-manager/42");
-        let ext = root.join("usr/lib/Multron Download Manager/browser-extension");
+        let root = Path::new("/snap/segirt/42");
+        let ext = root.join("usr/lib/Segirt/browser-extension");
         assert_eq!(
-            snap_host_path_from(Some(root), "multron-download-manager", &ext),
-            Path::new("/snap/multron-download-manager/current/usr/lib/Multron Download Manager/browser-extension")
+            snap_host_path_from(Some(root), "segirt", &ext),
+            Path::new("/snap/segirt/current/usr/lib/Segirt/browser-extension")
         );
         let elsewhere = Path::new("/opt/other");
         assert_eq!(
-            snap_host_path_from(Some(root), "multron-download-manager", elsewhere),
+            snap_host_path_from(Some(root), "segirt", elsewhere),
             elsewhere
         );
     }
 
     #[test]
     fn flatpak_launcher_runs_the_app_through_flatpak() {
-        let script = flatpak_launcher("io.github.App", "multron-download-manager");
+        let script = flatpak_launcher("io.github.App", "segirt");
         assert!(script.starts_with("#!/bin/sh\n"));
         assert!(script
-            .contains("exec flatpak run --command=multron-download-manager io.github.App \"$@\""));
+            .contains("exec flatpak run --command=segirt io.github.App \"$@\""));
     }
 }

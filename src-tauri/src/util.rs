@@ -114,8 +114,41 @@ pub fn unique_path(dir: &Path, name: &str) -> PathBuf {
     dir.join(format!("{stem} ({}){ext}", now_ms()))
 }
 
+static CATEGORY_OVERRIDES: parking_lot::RwLock<Vec<(Category, Vec<String>)>> =
+    parking_lot::RwLock::new(Vec::new());
+
+/// Built-in category key, as stored in settings: "video", "documents" and so on.
+pub fn category_from_key(key: &str) -> Option<Category> {
+    serde_json::from_value(serde_json::Value::String(key.to_string())).ok()
+}
+
+/// Replaces the extension list of built-in categories. A category with an override
+/// uses only the listed extensions; the rest of its defaults go to Other.
+pub fn set_category_overrides(map: &std::collections::BTreeMap<String, Vec<String>>) {
+    let list = map
+        .iter()
+        .filter_map(|(k, v)| category_from_key(k).map(|c| (c, v.clone())))
+        .collect();
+    *CATEGORY_OVERRIDES.write() = list;
+}
+
 pub fn category_for(name: &str) -> Category {
-    match extension(name).as_str() {
+    category_with(&extension(name), &CATEGORY_OVERRIDES.read())
+}
+
+fn category_with(ext: &str, overrides: &[(Category, Vec<String>)]) -> Category {
+    if let Some((c, _)) = overrides.iter().find(|(_, v)| v.iter().any(|e| e == ext)) {
+        return *c;
+    }
+    let base = default_category(ext);
+    if overrides.iter().any(|(c, _)| *c == base) {
+        return Category::Other;
+    }
+    base
+}
+
+fn default_category(ext: &str) -> Category {
+    match ext {
         "mp4" | "mkv" | "avi" | "mov" | "webm" | "flv" | "wmv" | "m4v" | "ts" | "3gp" | "mpg"
         | "mpeg" => Category::Video,
         "mp3" | "flac" | "wav" | "aac" | "m4a" | "ogg" | "opus" | "wma" | "alac" => Category::Music,
@@ -547,5 +580,26 @@ mod tests {
             Some("file name.iso")
         );
         assert_eq!(filename_from_url("https://x.org/"), None);
+    }
+}
+
+#[cfg(test)]
+mod category_override_tests {
+    use super::*;
+
+    #[test]
+    fn category_overrides_replace_the_defaults() {
+        assert_eq!(default_category("mkv"), Category::Video);
+        let o = vec![
+            (Category::Documents, vec!["mkv".to_string(), "pdf".to_string()]),
+            (Category::Video, vec!["mp4".to_string()]),
+        ];
+        assert_eq!(category_with("mkv", &o), Category::Documents);
+        assert_eq!(category_with("mp4", &o), Category::Video);
+        assert_eq!(category_with("webm", &o), Category::Other);
+        assert_eq!(category_with("zip", &o), Category::Archives);
+        assert_eq!(category_with("webm", &[]), Category::Video);
+        assert_eq!(category_from_key("documents"), Some(Category::Documents));
+        assert_eq!(category_from_key("nonsense"), None);
     }
 }

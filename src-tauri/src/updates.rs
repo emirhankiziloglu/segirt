@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub const REPO: &str = "Multron-Community/Multron-Download-Manager";
+pub const REPO: &str = "segirt/segirt";
 
 #[derive(Serialize, Clone, Debug, Default)]
 #[serde(rename_all = "camelCase")]
@@ -45,7 +45,7 @@ fn parse_version(v: &str) -> Option<semver::Version> {
 
 fn releases_api() -> String {
     #[cfg(debug_assertions)]
-    if let Some(url) = std::env::var("MULTRON_UPDATE_API")
+    if let Some(url) = std::env::var("SEGIRT_UPDATE_API")
         .ok()
         .filter(|u| !u.trim().is_empty())
     {
@@ -55,10 +55,20 @@ fn releases_api() -> String {
 }
 
 pub fn test_mode() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("MULTRON_UPDATE_API").is_some()
+    cfg!(debug_assertions) && std::env::var_os("SEGIRT_UPDATE_API").is_some()
 }
 
+/// Segirt has no signed release channel yet, so the self-updater stays off.
+pub const SELF_UPDATE: bool = false;
+
 pub async fn check_app(client: &reqwest::Client) -> AppUpdate {
+    if !SELF_UPDATE && !test_mode() {
+        return AppUpdate {
+            current: env!("CARGO_PKG_VERSION").to_string(),
+            url: format!("https://github.com/{REPO}/releases"),
+            ..Default::default()
+        };
+    }
     check_app_at(client, &releases_api(), env!("CARGO_PKG_VERSION")).await
 }
 

@@ -40,7 +40,7 @@ fn judge(p: &Provider, f: &Fetched, html: &str) -> (&'static str, String) {
 
 fn friendly(code: &str, p: &Provider) -> String {
     match code {
-        "browser_unavailable" => format!("{} needs your browser: open the browser with the Multron Download Manager extension, then try again.", p.name),
+        "browser_unavailable" => format!("{} needs your browser: open the browser with the Segirt extension, then try again.", p.name),
         "timeout" => "The browser did not answer in time. Check that the browser is open, then try again.".into(),
         "tab_closed" => format!("The {} tab was closed before the answer arrived. Try again.", p.name),
         "not_allowed" => "The browser refused this request.".into(),

@@ -57,6 +57,11 @@ fn pick_queued(
     picked
 }
 
+/// Queue order: higher priority first, then the manual order.
+fn queue_key(rec: &DownloadRecord) -> (std::cmp::Reverse<i8>, i64) {
+    (std::cmp::Reverse(rec.priority), rec.queue_order)
+}
+
 pub mod automation;
 mod inside;
 pub mod playback;
@@ -394,7 +399,7 @@ pub(crate) fn build_engine_client(s: &Settings) -> reqwest::Client {
 fn build_api_client() -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent(concat!(
-            "Multron-Download-Manager/",
+            "Segirt/",
             env!("CARGO_PKG_VERSION")
         ))
         .connect_timeout(Duration::from_secs(15))
@@ -451,8 +456,8 @@ pub fn category_folder_name(c: Category, lang: &str) -> String {
 
 fn category_dir(c: Category) -> &'static str {
     match c {
-        Category::Video => "Video",
-        Category::Music => "Music",
+        Category::Video => "Videos",
+        Category::Music => "Audio",
         Category::Documents => "Documents",
         Category::Archives => "Archives",
         Category::Programs => "Programs",
@@ -514,6 +519,7 @@ impl Manager {
         let mut settings = Settings::load(&paths.settings);
         fill_download_dir(&app, &mut settings);
         let _ = settings.save(&paths.settings);
+        crate::util::set_category_overrides(&settings.category_extensions);
         {
             let data = paths.data.clone();
             let trusted = settings.trusted_extensions.clone();
@@ -613,6 +619,7 @@ impl Manager {
         let old = self.settings();
         new.save(&self.paths.settings)?;
         *self.settings.write() = Arc::new(new.clone());
+        crate::util::set_category_overrides(&new.category_extensions);
         self.reset_applied_limits();
 
         if old.speed_limit != new.speed_limit {
@@ -709,7 +716,7 @@ impl Manager {
     pub fn views(&self) -> Vec<DownloadView> {
         let entries = self.entries.lock();
         let mut waiting: Vec<&Entry> = entries.iter().filter(|e| is_waiting(e)).collect();
-        waiting.sort_by_key(|e| e.rec.queue_order);
+        waiting.sort_by_key(|e| queue_key(&e.rec));
         let places: std::collections::HashMap<&str, u32> = waiting
             .iter()
             .enumerate()
@@ -724,6 +731,18 @@ impl Manager {
                 queue_pos: pos(&e.rec.id),
             })
             .collect()
+    }
+
+    pub fn set_priority(self: &Arc<Self>, ids: &[String], priority: i8) -> Result<()> {
+        let priority = priority.clamp(-1, 1);
+        {
+            let mut entries = self.entries.lock();
+            for e in entries.iter_mut().filter(|e| ids.contains(&e.rec.id)) {
+                e.rec.priority = priority;
+            }
+        }
+        self.mark_dirty();
+        Ok(())
     }
 
     pub fn move_in_queue(self: &Arc<Self>, id: &str, to: &str) -> Result<()> {
@@ -1430,7 +1449,7 @@ impl Manager {
         }
         s.virustotal_key_protected.clear();
         let backup = crate::extras::Backup {
-            app: "multron-download-manager".into(),
+            app: "segirt".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             created: now_ms(),
             settings: Some(serde_json::to_value(&s)?),
@@ -1467,9 +1486,9 @@ impl Manager {
     pub fn import_backup(self: &Arc<Self>, path: &std::path::Path) -> Result<(usize, Settings)> {
         let bytes = std::fs::read(path)?;
         let backup: crate::extras::Backup = serde_json::from_slice(&bytes)
-            .map_err(|_| anyhow!("this is not a Multron Download Manager backup"))?;
-        if backup.app != "multron-download-manager" {
-            bail!("this is not a Multron Download Manager backup");
+            .map_err(|_| anyhow!("this is not a Segirt backup"))?;
+        if backup.app != "segirt" {
+            bail!("this is not a Segirt backup");
         }
         let current = self.settings_copy();
         let mut settings = match backup.settings {
@@ -2113,7 +2132,7 @@ impl Manager {
                 .iter()
                 .filter(|e| e.rec.status == Status::Queued && e.run.is_none())
                 .collect();
-            queued.sort_by_key(|e| e.rec.queue_order);
+            queued.sort_by_key(|e| queue_key(&e.rec));
             let queued: Vec<(String, bool)> = queued
                 .into_iter()
                 .map(|e| (e.rec.id.clone(), small(e)))
@@ -3199,7 +3218,7 @@ impl Manager {
         match result {
             Err(e) if !has_cookies && media::needs_sign_in(&format!("{e:#}")) => {
                 bail!(
-                    "{} only shows this to signed-in users. Sign in to it in your browser and download with the Multron Download Manager browser extension, or choose your browser in Settings → Media → Use cookies from browser ({e})",
+                    "{} only shows this to signed-in users. Sign in to it in your browser and download with the Segirt browser extension, or choose your browser in Settings → Media → Use cookies from browser ({e})",
                     media::site_name(&rec.url)
                 )
             }
@@ -4561,6 +4580,7 @@ fn blank_record(url: &str) -> DownloadRecord {
         cloud_before: None,
         cloud_detail: None,
         queue_order: now_ms(),
+        priority: 0,
         media: None,
         torrent: None,
         sha256_expected: None,
@@ -4862,7 +4882,7 @@ mod tests {
 
     #[test]
     fn an_older_save_never_overwrites_a_newer_one() {
-        let dir = std::env::temp_dir().join(format!("multron-save-order-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("segirt-save-order-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("downloads.json");
         let written = Mutex::new(0);

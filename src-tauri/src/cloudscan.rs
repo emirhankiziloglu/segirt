@@ -21,6 +21,8 @@ pub const DEFAULT_LIMIT_MB: u32 = 15;
 pub const MAX_LIMIT_MB: u32 = 100;
 const PROTOCOL: u64 = 3;
 const CLIENT: &str = "MultronDownloadManager";
+/// Segirt has no cloud scan service of its own. The Multron backend is not used.
+pub const SERVICE_AVAILABLE: bool = false;
 const CHUNK: usize = 256 * 1024;
 const MAX_MESSAGE: usize = 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -263,7 +265,7 @@ fn is_local(url: &url::Url) -> bool {
 }
 
 fn server() -> String {
-    std::env::var("MULTRON_CLOUD_SERVER")
+    std::env::var("SEGIRT_CLOUD_SERVER")
         .ok()
         .filter(|s| url::Url::parse(s).is_ok_and(|u| is_local(&u)))
         .unwrap_or_else(|| SERVER.to_string())
@@ -2335,7 +2337,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn live_test_folder() {
-        let folder = PathBuf::from(std::env::var("MULTRON_TEST_DIR").expect("MULTRON_TEST_DIR"));
+        let folder = PathBuf::from(std::env::var("SEGIRT_TEST_DIR").expect("SEGIRT_TEST_DIR"));
         let mut files: Vec<PathBuf> = std::fs::read_dir(&folder)
             .unwrap()
             .filter_map(|e| e.ok().map(|e| e.path()))

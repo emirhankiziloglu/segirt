@@ -111,7 +111,7 @@ pub fn push(
                 LABEL,
                 WebviewUrl::App("index.html#notice".into()),
             )
-            .title("Multron Download Manager")
+            .title("Segirt")
             .inner_size(WIDTH, 120.0)
             .decorations(false)
             .background_color(background)

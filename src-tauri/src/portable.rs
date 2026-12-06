@@ -159,7 +159,7 @@ mod tests {
         let install = base.join("install");
         std::fs::create_dir_all(install.join("data")).unwrap();
         std::fs::create_dir_all(install.join("browser-extension")).unwrap();
-        std::fs::write(install.join("multron-download-manager.exe"), b"old exe").unwrap();
+        std::fs::write(install.join("segirt.exe"), b"old exe").unwrap();
         std::fs::write(install.join("browser-extension/manifest.json"), b"old").unwrap();
         std::fs::write(install.join("data/settings.json"), b"mine").unwrap();
         std::fs::write(install.join(MARKER), b"portable").unwrap();
@@ -169,24 +169,24 @@ mod tests {
             &archive,
             &[
                 (
-                    "Multron-Download-Manager/multron-download-manager.exe",
+                    "Segirt/segirt.exe",
                     b"new exe",
                 ),
                 (
-                    "Multron-Download-Manager/browser-extension/manifest.json",
+                    "Segirt/browser-extension/manifest.json",
                     b"new",
                 ),
-                ("Multron-Download-Manager/data/settings.json", b"theirs"),
-                ("Multron-Download-Manager/portable.txt", b"portable"),
+                ("Segirt/data/settings.json", b"theirs"),
+                ("Segirt/portable.txt", b"portable"),
             ],
         );
         let staging = base.join("staging");
         extract(&archive, &staging).unwrap();
-        let root = package_root(&staging, "multron-download-manager.exe").unwrap();
+        let root = package_root(&staging, "segirt.exe").unwrap();
         replace_files(&root, &install).unwrap();
 
         assert_eq!(
-            std::fs::read(install.join("multron-download-manager.exe")).unwrap(),
+            std::fs::read(install.join("segirt.exe")).unwrap(),
             b"new exe"
         );
         assert_eq!(
@@ -198,11 +198,11 @@ mod tests {
             b"mine"
         );
         assert!(install
-            .join("multron-download-manager.exe.mdm-old")
+            .join("segirt.exe.mdm-old")
             .exists());
         cleanup(&install);
         assert!(!install
-            .join("multron-download-manager.exe.mdm-old")
+            .join("segirt.exe.mdm-old")
             .exists());
         let _ = std::fs::remove_dir_all(&base);
     }

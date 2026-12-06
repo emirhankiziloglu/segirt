@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_THREADS: u32 = 8;
 pub const MAX_THREADS: u32 = 100;
-pub const DEFAULT_BRIDGE_PORT: u16 = 6801;
+pub const DEFAULT_BRIDGE_PORT: u16 = 6871;
 pub const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -43,6 +43,8 @@ pub struct Settings {
     pub organize_by_category: bool,
     pub category_folders: std::collections::BTreeMap<String, String>,
     pub custom_categories: Vec<CustomCategory>,
+    /// Extension lists that replace the defaults of built-in categories.
+    pub category_extensions: std::collections::BTreeMap<String, Vec<String>>,
     pub category_order: Vec<String>,
     pub category_folder_language: String,
     pub category_language_asked: String,
@@ -275,7 +277,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            language: "auto".into(),
+            language: "tr".into(),
             theme: "system".into(),
             accent_color: "blue".into(),
             accent_custom: "#2f8cf0".into(),
@@ -308,6 +310,7 @@ impl Default for Settings {
             organize_by_category: false,
             category_folders: std::collections::BTreeMap::new(),
             custom_categories: Vec::new(),
+            category_extensions: std::collections::BTreeMap::new(),
             category_order: Vec::new(),
             category_folder_language: String::new(),
             category_language_asked: String::new(),
@@ -320,7 +323,7 @@ impl Default for Settings {
             in_app_notices: false,
             resume_on_startup: true,
             check_updates_on_startup: true,
-            auto_update: true,
+            auto_update: false,
 
             threads: DEFAULT_THREADS,
             max_concurrent: 4,
@@ -372,7 +375,7 @@ impl Default for Settings {
             dns_provider: "cloudflare".into(),
             dns_custom: Vec::new(),
             remote_enabled: false,
-            remote_port: 6810,
+            remote_port: 6880,
             remote_password: String::new(),
             remote_lan: false,
             remote_allow_add: true,
@@ -453,7 +456,7 @@ impl Default for Settings {
             embed_metadata: true,
             embed_thumbnail: false,
 
-            torrent_port: 22155,
+            torrent_port: 22175,
             torrent_dht: true,
             torrent_upnp: true,
             torrent_utp: true,
@@ -497,9 +500,9 @@ impl Default for Settings {
             on_complete_command: String::new(),
             when_done: "nothing".into(),
             mark_downloads: true,
-            cloud_scan: true,
-            cloud_scan_button: true,
-            cloud_scan_all_button: true,
+            cloud_scan: false,
+            cloud_scan_button: false,
+            cloud_scan_all_button: false,
             ask_before_starting_programs: true,
             cloud_scan_accepted: false,
             cloud_scan_limit_mb: crate::cloudscan::DEFAULT_LIMIT_MB,
@@ -752,6 +755,17 @@ impl Settings {
                 .collect();
         }
         self.custom_categories.retain(|c| !c.name.is_empty());
+        self.category_extensions
+            .retain(|k, _| k != "other" && crate::util::category_from_key(k).is_some());
+        for list in self.category_extensions.values_mut() {
+            *list = list
+                .iter()
+                .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
+                .filter(|e| !e.is_empty())
+                .collect();
+            list.sort();
+            list.dedup();
+        }
         let mut seen_order = std::collections::HashSet::new();
         self.category_order
             .retain(|id| !id.trim().is_empty() && id.len() <= 200 && seen_order.insert(id.clone()));
@@ -952,8 +966,14 @@ impl Settings {
         if !["pause", "remove", "delete"].contains(&self.seed_limit_action.as_str()) {
             self.seed_limit_action = "pause".into();
         }
-        if !["nothing", "sleep", "shutdown", "quit"].contains(&self.when_done.as_str()) {
+        if !["nothing", "sleep", "shutdown", "restart", "quit"].contains(&self.when_done.as_str()) {
             self.when_done = "nothing".into();
+        }
+        if !crate::cloudscan::SERVICE_AVAILABLE {
+            // The cloud scan backend is operated for Multron, not for Segirt.
+            self.cloud_scan = false;
+            self.cloud_scan_button = false;
+            self.cloud_scan_all_button = false;
         }
         self.rss_interval = self.rss_interval.clamp(5, 1440);
         self.alt_schedule_days.retain(|d| *d < 7);
@@ -1497,16 +1517,16 @@ mod tests {
     }
 
     #[test]
-    fn scans_downloads_in_the_cloud_by_default() {
+    fn keeps_the_cloud_scan_off_without_a_service() {
         let fresh = Settings::default();
-        assert!(fresh.cloud_scan && !fresh.cloud_scan_accepted);
+        assert!(!fresh.cloud_scan && !fresh.cloud_scan_accepted);
         assert!(fresh.cloud_compress_uploads && fresh.cloud_fingerprint_cache);
         let old = Settings {
             settings_version: 3,
             cloud_scan: false,
             ..Default::default()
         };
-        assert!(old.normalized().cloud_scan);
+        assert!(!old.normalized().cloud_scan);
         let chosen = Settings {
             settings_version: SETTINGS_VERSION,
             cloud_scan: false,
@@ -1610,7 +1630,7 @@ mod tests {
     #[ignore = "reads a copied data folder"]
     fn live_loads_an_existing_data_folder() {
         let dir =
-            std::path::PathBuf::from(std::env::var("MULTRON_TEST_DIR").expect("MULTRON_TEST_DIR"));
+            std::path::PathBuf::from(std::env::var("SEGIRT_TEST_DIR").expect("SEGIRT_TEST_DIR"));
         let raw = std::fs::read(dir.join("settings.json")).unwrap();
         let parsed: Settings = serde_json::from_slice(&raw).expect("settings.json is readable");
         let before = parsed.settings_version;

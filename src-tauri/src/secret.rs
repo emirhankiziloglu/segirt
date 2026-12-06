@@ -2,7 +2,7 @@
 use base64::Engine;
 
 #[cfg(windows)]
-const ENTROPY: &[u8] = b"Multron-Download-Manager/secret/v1";
+const ENTROPY: &[u8] = b"Segirt/secret/v1";
 pub const PREFIX: &str = "dpapi:";
 
 #[cfg(windows)]

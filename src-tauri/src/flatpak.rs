@@ -167,7 +167,7 @@ pub fn grant_command(id: &str) -> String {
 pub fn data_dir(home: &Path, id: &str) -> PathBuf {
     home.join(".var/app")
         .join(id)
-        .join("data/multron-download-manager")
+        .join("data/segirt")
 }
 
 pub fn wrapper_path(home: &Path, id: &str) -> PathBuf {
@@ -251,24 +251,24 @@ mod tests {
     #[test]
     fn places_native_host_files_inside_the_sandbox() {
         let home = Path::new("/home/u");
-        let file = "com.multron.downloadmanager.json";
+        let file = "com.segirt.downloadmanager.json";
         let chrome = find("com.google.Chrome").unwrap();
         assert_eq!(
             manifest_paths(home, chrome, file),
             vec![home.join(
-                ".var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts/com.multron.downloadmanager.json"
+                ".var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts/com.segirt.downloadmanager.json"
             )]
         );
         let firefox = find("org.mozilla.firefox").unwrap();
         assert_eq!(
             manifest_paths(home, firefox, file),
             vec![home.join(
-                ".var/app/org.mozilla.firefox/.mozilla/native-messaging-hosts/com.multron.downloadmanager.json"
+                ".var/app/org.mozilla.firefox/.mozilla/native-messaging-hosts/com.segirt.downloadmanager.json"
             )]
         );
         assert_eq!(
             wrapper_path(home, "org.mozilla.firefox"),
-            home.join(".var/app/org.mozilla.firefox/data/multron-download-manager/native-host.sh")
+            home.join(".var/app/org.mozilla.firefox/data/segirt/native-host.sh")
         );
     }
 

@@ -321,7 +321,7 @@ async fn new_session(cfg: &EngineConfig, port: u16) -> Result<Arc<Session>> {
         client_name_and_version: Some(if cfg.hide_client {
             "BitTorrent".to_string()
         } else {
-            format!("Multron Download Manager {}", env!("CARGO_PKG_VERSION"))
+            format!("Segirt {}", env!("CARGO_PKG_VERSION"))
         }),
         ..Default::default()
     };
