@@ -60,7 +60,8 @@ impl Default for AutoState {
     }
 }
 
-static SCHEDULER_FIRED: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
+/// Scheduler events that already fired today ("<date> <queue> start <hh:mm>"), so a minute never fires twice.
+static SCHEDULER_FIRED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 static RETRIES: parking_lot::Mutex<Option<HashMap<String, (u32, Instant)>>> =
     parking_lot::Mutex::new(None);
 static LOW_DISK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -661,64 +662,73 @@ impl Manager {
 
     fn scheduler_tick(self: &Arc<Self>) {
         let s = self.settings();
-        if !s.scheduler_enabled {
-            return;
-        }
         let now = Local::now();
         let minute = now.hour() * 60 + now.minute();
         let day = now.weekday().num_days_from_monday() as u8;
-        if !s.scheduler_days.contains(&day) {
-            return;
-        }
         let today = now.format("%Y-%m-%d").to_string();
-        let fire = |what: &str, at: &str| -> bool {
+        let fire = |queue: &str, what: &str, at: &str| -> bool {
             if parse_hhmm(at) != Some(minute) {
                 return false;
             }
-            let key = format!("{today} {what} {at}");
-            let mut last = SCHEDULER_FIRED.lock();
-            if last.as_deref() == Some(key.as_str()) {
+            let key = format!("{today} {queue} {what} {at}");
+            let mut fired = SCHEDULER_FIRED.lock();
+            fired.retain(|k| k.starts_with(&today));
+            if fired.contains(&key) {
                 return false;
             }
-            *last = Some(key);
+            fired.push(key);
             true
         };
-        let only_later = s.scheduler_scope != "all";
-        if fire("start", &s.scheduler_start) {
-            let ids: Vec<String> = self
-                .entries
-                .lock()
-                .iter()
-                .filter(|e| e.rec.status == Status::Paused && (!only_later || e.rec.later))
-                .map(|e| e.rec.id.clone())
-                .collect();
-            tracing::info!("scheduler: starting {} downloads", ids.len());
-            let this = self.clone();
-            tauri::async_runtime::spawn(async move {
-                for id in ids {
-                    let _ = this.resume(&id).await;
-                }
-            });
+        let main = crate::settings::MAIN_QUEUE;
+
+        // The main queue: the scheduler settings, for downloads that are not in a named queue.
+        if s.scheduler_enabled && s.scheduler_days.contains(&day) {
+            let only_later = s.scheduler_scope != "all";
+            if fire(main, "start", &s.scheduler_start) {
+                let ids = self.queue_members(main, |r| r.status == Status::Paused && (!only_later || r.later));
+                tracing::info!("scheduler: starting {} downloads", ids.len());
+                self.resume_all_later(ids);
+            }
+            if s.scheduler_stop_enabled && fire(main, "stop", &s.scheduler_stop) {
+                let ids = self.queue_members(main, |r| {
+                    matches!(r.status, Status::Active | Status::Queued) && (!only_later || r.later)
+                });
+                tracing::info!("scheduler: stopping {} downloads", ids.len());
+                self.pause_all_later(ids);
+            }
         }
-        if s.scheduler_stop_enabled && fire("stop", &s.scheduler_stop) {
-            let ids: Vec<String> = self
-                .entries
-                .lock()
-                .iter()
-                .filter(|e| {
-                    matches!(e.rec.status, Status::Active | Status::Queued)
-                        && (!only_later || e.rec.later)
-                })
-                .map(|e| e.rec.id.clone())
-                .collect();
-            tracing::info!("scheduler: stopping {} downloads", ids.len());
-            let this = self.clone();
-            tauri::async_runtime::spawn(async move {
-                for id in ids {
-                    let _ = this.pause(&id).await;
-                }
-            });
+
+        // Named queues: each one starts and stops all of its own downloads on its own times.
+        for q in s.queues.iter().filter(|q| q.schedule_enabled && q.days.contains(&day)) {
+            if fire(&q.id, "start", &q.start) {
+                let ids = self.queue_members(&q.id, |r| matches!(r.status, Status::Paused | Status::Failed));
+                tracing::info!("scheduler: queue {} starts {} downloads", q.name, ids.len());
+                self.resume_all_later(ids);
+            }
+            if q.stop_enabled && fire(&q.id, "stop", &q.stop) {
+                let ids = self.queue_members(&q.id, |r| matches!(r.status, Status::Active | Status::Queued));
+                tracing::info!("scheduler: queue {} stops {} downloads", q.name, ids.len());
+                self.pause_all_later(ids);
+            }
         }
+    }
+
+    fn resume_all_later(self: &Arc<Self>, ids: Vec<String>) {
+        let this = self.clone();
+        tauri::async_runtime::spawn(async move {
+            for id in ids {
+                let _ = this.resume(&id).await;
+            }
+        });
+    }
+
+    fn pause_all_later(self: &Arc<Self>, ids: Vec<String>) {
+        let this = self.clone();
+        tauri::async_runtime::spawn(async move {
+            for id in ids {
+                let _ = this.pause(&id).await;
+            }
+        });
     }
 
     pub fn stream_token(&self) -> String {

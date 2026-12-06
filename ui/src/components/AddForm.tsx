@@ -76,6 +76,7 @@ export function AddForm({
   const [rememberDir, setRememberDir] = useState(!!settings?.rememberDir);
   const [referrer, setReferrer] = useState(initial?.referrer ?? '');
   const [category, setCategory] = useState('');
+  const [queue, setQueue] = useState('main');
   const [when, setWhen] = useState<When>(initial?.startPaused ? 'paused' : 'now');
   const [threads, setThreads] = useState<string>(initial?.threads ? String(initial.threads) : '');
   const [speedLimit, setSpeedLimit] = useState('0');
@@ -365,6 +366,7 @@ export function AddForm({
     const manyLinks = mode === 'link' && links.length > 1;
     const base: AddRequest = {
       ...extra,
+      queue: queue !== 'main' && settings?.queues?.some((q) => q.id === queue) ? queue : null,
       url: trimmed,
       dir: dir.trim() || (mode === 'torrent' ? settings?.torrentDir || null : null),
       referrer: referrer.trim() || extra.referrer || null,
@@ -756,6 +758,19 @@ export function AddForm({
                 </Typography>
               )}
             </Field>
+
+            {(settings?.queues?.length ?? 0) > 0 && (
+              <Field label={t('Queue')} help={t('Each queue has its own number of downloads at the same time and its own schedule.')}>
+                <Select value={settings?.queues?.some((q) => q.id === queue) ? queue : 'main'} onChange={(e) => setQueue(e.target.value)} inputProps={{ 'aria-label': t('Queue') }}>
+                  <MenuItem value="main">{t('Main queue')}</MenuItem>
+                  {settings?.queues?.map((q) => (
+                    <MenuItem key={q.id} value={q.id}>
+                      {q.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </Field>
+            )}
 
             <Field label={t('Category')} help={t('Automatic picks the category from the file type.')}>
               <Select displayEmpty value={category} onChange={(e) => setCategory(e.target.value)} renderValue={(v) => (v ? catOptions.find((c) => c.key === v)?.label : t('Automatic'))}>

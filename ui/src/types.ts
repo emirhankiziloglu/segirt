@@ -41,6 +41,8 @@ export interface Download {
   queuePos: number | null;
   /** 1 high, 0 normal, -1 low */
   priority: number;
+  /** Named queue id; absent = main queue. */
+  queue?: string | null;
   media: {
     quality: string;
     playlist: boolean;
@@ -100,7 +102,20 @@ export interface Download {
   extractCount?: number;
 }
 
+/** A named download queue (the main queue is implicit and uses the global queue settings). */
+export interface QueueDef {
+  id: string;
+  name: string;
+  maxConcurrent: number;
+  scheduleEnabled: boolean;
+  start: string;
+  stopEnabled: boolean;
+  stop: string;
+  days: number[];
+}
+
 export interface Settings {
+  queues: QueueDef[];
   language: string;
   theme: 'system' | 'dark' | 'light';
   accentColor: string;
@@ -468,6 +483,8 @@ export interface SiteLogin {
 }
 
 export interface AddRequest {
+  /** Named queue id (settings.queues); absent = main queue. */
+  queue?: string | null;
   allowDuplicate?: boolean;
   later?: boolean;
   mirrors?: string[];

@@ -57,6 +57,14 @@ fn pick_queued(
     picked
 }
 
+/// The queue a download runs in: its named queue while that queue exists, else the main one.
+fn queue_of<'a>(rec: &'a DownloadRecord, queues: &[crate::settings::QueueDef]) -> &'a str {
+    match rec.queue.as_deref() {
+        Some(q) if queues.iter().any(|d| d.id == q) => q,
+        _ => crate::settings::MAIN_QUEUE,
+    }
+}
+
 /// Queue order: higher priority first, then the manual order.
 fn queue_key(rec: &DownloadRecord) -> (std::cmp::Reverse<i8>, i64) {
     (std::cmp::Reverse(rec.priority), rec.queue_order)
@@ -714,13 +722,19 @@ impl Manager {
     }
 
     pub fn views(&self) -> Vec<DownloadView> {
+        let queues = self.settings.read().queues.clone();
         let entries = self.entries.lock();
         let mut waiting: Vec<&Entry> = entries.iter().filter(|e| is_waiting(e)).collect();
         waiting.sort_by_key(|e| queue_key(&e.rec));
+        // Places count within each queue: the first download of every queue is number 1.
+        let mut next: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
         let places: std::collections::HashMap<&str, u32> = waiting
             .iter()
-            .enumerate()
-            .map(|(i, w)| (w.rec.id.as_str(), i as u32 + 1))
+            .map(|w| {
+                let n = next.entry(queue_of(&w.rec, &queues)).or_insert(0);
+                *n += 1;
+                (w.rec.id.as_str(), *n)
+            })
             .collect();
         let pos = |id: &str| places.get(id).copied();
         entries
@@ -731,6 +745,54 @@ impl Manager {
                 queue_pos: pos(&e.rec.id),
             })
             .collect()
+    }
+
+    /// Moves downloads to a named queue, or back to the main queue with `None`.
+    pub fn set_queue(self: &Arc<Self>, ids: &[String], queue: Option<String>) -> Result<()> {
+        let queue = queue.filter(|q| q != crate::settings::MAIN_QUEUE);
+        if let Some(q) = &queue {
+            if !self.settings.read().queues.iter().any(|d| &d.id == q) {
+                bail!("this queue does not exist");
+            }
+        }
+        {
+            let mut entries = self.entries.lock();
+            for e in entries.iter_mut().filter(|e| ids.contains(&e.rec.id)) {
+                e.rec.queue = queue.clone();
+            }
+        }
+        self.mark_dirty();
+        self.schedule();
+        Ok(())
+    }
+
+    /// Ids of the downloads in one queue (main or named) that match `pick`.
+    pub(crate) fn queue_members(&self, queue: &str, pick: impl Fn(&DownloadRecord) -> bool) -> Vec<String> {
+        let queues = self.settings.read().queues.clone();
+        self.entries
+            .lock()
+            .iter()
+            .filter(|e| queue_of(&e.rec, &queues) == queue && pick(&e.rec))
+            .map(|e| e.rec.id.clone())
+            .collect()
+    }
+
+    /// Starts every paused or failed download of a queue (the "Start queue" button).
+    pub async fn queue_start(self: &Arc<Self>, queue: &str) -> Result<usize> {
+        let ids = self.queue_members(queue, |r| matches!(r.status, Status::Paused | Status::Failed));
+        for id in &ids {
+            let _ = self.resume(id).await;
+        }
+        Ok(ids.len())
+    }
+
+    /// Pauses every running or waiting download of a queue (the "Stop queue" button).
+    pub async fn queue_stop(self: &Arc<Self>, queue: &str) -> Result<usize> {
+        let ids = self.queue_members(queue, |r| matches!(r.status, Status::Active | Status::Queued));
+        for id in &ids {
+            let _ = self.pause(id).await;
+        }
+        Ok(ids.len())
     }
 
     pub fn set_priority(self: &Arc<Self>, ids: &[String], priority: i8) -> Result<()> {
@@ -1255,6 +1317,27 @@ impl Manager {
     }
 
     pub async fn add(self: &Arc<Self>, mut req: AddRequest) -> Result<String> {
+        let queue = req.queue.take().filter(|q| {
+            q != crate::settings::MAIN_QUEUE && self.settings.read().queues.iter().any(|d| &d.id == q)
+        });
+        // A download for a named queue is added paused, moved, and only then queued, so it
+        // never takes a slot of the main queue for a moment.
+        let start = queue.is_some() && !req.start_paused && !req.later;
+        if queue.is_some() {
+            req.start_paused = true;
+        }
+        let id = self.add_new(req).await?;
+        if queue.is_some() && !id.is_empty() {
+            self.with_entry(&id, |e| e.rec.queue = queue.clone());
+            self.mark_dirty();
+            if start {
+                self.resume(&id).await?;
+            }
+        }
+        Ok(id)
+    }
+
+    async fn add_new(self: &Arc<Self>, mut req: AddRequest) -> Result<String> {
         let later = req.later;
         if later {
             req.start_paused = true;
@@ -2110,34 +2193,46 @@ impl Manager {
     }
 
     pub fn schedule(self: &Arc<Self>) {
-        let (max, extra) = {
+        let (max, extra, queues) = {
             let s = self.settings.read();
-            if s.sequential {
+            let (max, extra) = if s.sequential {
                 (1, 0)
             } else if s.quick_small_files {
                 (s.max_concurrent as usize, SMALL_FILE_SLOTS)
             } else {
                 (s.max_concurrent as usize, 0)
-            }
+            };
+            (max, extra, s.queues.clone())
         };
         let to_start: Vec<String> = {
             let entries = self.entries.lock();
-            let small = |e: &Entry| extra > 0 && is_small_file(&e.rec);
-            let running: Vec<bool> = entries
-                .iter()
-                .filter(|e| e.run.is_some() && e.rec.kind != Kind::Torrent)
-                .map(small)
-                .collect();
-            let mut queued: Vec<&Entry> = entries
-                .iter()
-                .filter(|e| e.rec.status == Status::Queued && e.run.is_none())
-                .collect();
-            queued.sort_by_key(|e| queue_key(&e.rec));
-            let queued: Vec<(String, bool)> = queued
-                .into_iter()
-                .map(|e| (e.rec.id.clone(), small(e)))
-                .collect();
-            pick_queued(&running, queued, max, extra)
+            // Every queue has its own slots: the main queue uses the global settings,
+            // a named queue its own limit (small files get no extra slots there).
+            let mut limits: Vec<(&str, usize, usize)> = vec![(crate::settings::MAIN_QUEUE, max, extra)];
+            limits.extend(queues.iter().map(|q| (q.id.as_str(), q.max_concurrent as usize, 0)));
+            let mut picked = Vec::new();
+            for (queue, max, extra) in limits {
+                let small = |e: &Entry| extra > 0 && is_small_file(&e.rec);
+                let mine = |e: &&Entry| queue_of(&e.rec, &queues) == queue;
+                let running: Vec<bool> = entries
+                    .iter()
+                    .filter(|e| e.run.is_some() && e.rec.kind != Kind::Torrent)
+                    .filter(mine)
+                    .map(small)
+                    .collect();
+                let mut queued: Vec<&Entry> = entries
+                    .iter()
+                    .filter(|e| e.rec.status == Status::Queued && e.run.is_none())
+                    .filter(mine)
+                    .collect();
+                queued.sort_by_key(|e| queue_key(&e.rec));
+                let queued: Vec<(String, bool)> = queued
+                    .into_iter()
+                    .map(|e| (e.rec.id.clone(), small(e)))
+                    .collect();
+                picked.extend(pick_queued(&running, queued, max, extra));
+            }
+            picked
         };
         for id in to_start {
             self.start(&id);
@@ -4577,6 +4672,7 @@ fn blank_record(url: &str) -> DownloadRecord {
         cloud_detail: None,
         queue_order: now_ms(),
         priority: 0,
+        queue: None,
         media: None,
         torrent: None,
         sha256_expected: None,
@@ -4820,6 +4916,27 @@ pub async fn find_sha256(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod queue_tests {
+    use super::*;
+    use crate::settings::QueueDef;
+
+    fn q(id: &str) -> QueueDef {
+        QueueDef { id: id.into(), name: id.into(), ..QueueDef::default() }
+    }
+
+    #[test]
+    fn downloads_run_in_their_queue_while_it_exists() {
+        let queues = vec![q("night")];
+        let mut rec = blank_record_for_tests("https://example.com/a.zip");
+        assert_eq!(queue_of(&rec, &queues), "main");
+        rec.queue = Some("night".into());
+        assert_eq!(queue_of(&rec, &queues), "night");
+        rec.queue = Some("deleted".into());
+        assert_eq!(queue_of(&rec, &queues), "main", "a removed queue falls back to the main one");
+    }
 }
 
 #[cfg(test)]

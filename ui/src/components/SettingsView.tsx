@@ -56,6 +56,7 @@ import { ConnectionSettings, SiteLimitsSettings } from './settings/Connection';
 import { NetworkSettings } from './settings/Network';
 import { TransferSettings } from './settings/Transfer';
 import { SchedulerSettings } from './settings/Scheduler';
+import { QueuesSettings } from './settings/Queues';
 import { SiteRulesSettings } from './settings/Sites';
 import { LoginsSettings } from './settings/Logins';
 import { CaptchaSettings } from './settings/Captcha';
@@ -108,6 +109,7 @@ const SECTIONS: SectionDef[] = [
   { id: 'network', group: 'Network', parent: 'connection', label: 'Proxy & DNS', icon: Network, render: NetworkSettings, keywords: 'proxy socks dns adapter vekil ağ' },
   { id: 'transfer', group: 'Network', label: 'Transfer', icon: ArrowDownUp, render: TransferSettings, keywords: 'speed limit bandwidth battery hız sınır pil' },
   { id: 'scheduler', group: 'Network', label: 'Queue and schedule', icon: ListOrdered, render: SchedulerSettings, keywords: 'queue scheduler time days kuyruk zamanlayıcı saat gün' },
+  { id: 'queues', group: 'Network', parent: 'scheduler', label: 'Queues', icon: ListOrdered, render: QueuesSettings, keywords: 'queue queues named idm schedule kuyruk kuyruklar adlı zamanlama' },
   { id: 'sitelimits', group: 'Network', label: 'Per-site limits', icon: Gauge, render: SiteLimitsSettings, keywords: 'site host limit sunucu' },
   { id: 'siterules', group: 'Network', label: 'Site rules', icon: Code, render: SiteRulesSettings, keywords: 'site rules regex pattern kural' },
   { id: 'logins', group: 'Network', label: 'Site logins', icon: KeyRound, render: LoginsSettings, keywords: 'login password token giriş şifre' },

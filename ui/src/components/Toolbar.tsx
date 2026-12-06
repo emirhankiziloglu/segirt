@@ -1,4 +1,4 @@
-import { useState, type Ref } from 'react';
+import { useState, type ReactNode, type Ref } from 'react';
 import { Box, Button, IconButton, InputAdornment, ListItemText, Menu, MenuItem, TextField, Divider, Tooltip, Typography } from '@mui/material';
 import { ArrowDown, ArrowUp, ListOrdered, Magnet, MoreHorizontal, Moon, Pause, Play, Search, Square, Sun, Trash2, Turtle, X } from 'lucide-react';
 import { api } from '../lib/api';
@@ -21,6 +21,8 @@ export interface ToolbarProps {
   onCreateTorrent?: () => void;
   /** "Clear all..." removes every download, so App shows its own confirmation. Receives all downloads. The entry is hidden when missing. */
   onClearAll?: (items: Download[]) => void;
+  /** Extra buttons before "Pause all", e.g. Start queue / Stop queue on a queue view. */
+  actions?: ReactNode;
 }
 
 function isDark(theme: string | undefined): boolean {
@@ -29,7 +31,7 @@ function isDark(theme: string | undefined): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-export function Toolbar({ title, query, onQuery, searchRef, onCreateTorrent, onClearAll }: ToolbarProps) {
+export function Toolbar({ title, query, onQuery, searchRef, onCreateTorrent, onClearAll, actions }: ToolbarProps) {
   const downloads = useApp((s) => s.downloads);
   const stats = useApp((s) => s.stats);
   const theme = useApp((s) => s.settings?.theme);
@@ -130,6 +132,7 @@ export function Toolbar({ title, query, onQuery, searchRef, onCreateTorrent, onC
         </Tooltip>
       </Flex>
 
+      {actions}
       <Button variant="outlined" startIcon={<Pause size={16} />} disabled={!hasRunning} onClick={() => run(() => api.pauseAll())}>
         {t('Pause all')}
       </Button>

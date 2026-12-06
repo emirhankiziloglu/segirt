@@ -185,6 +185,9 @@ pub struct DownloadRecord {
     /// Queue priority: 1 high, 0 normal, -1 low. Higher runs first.
     #[serde(default)]
     pub priority: i8,
+    /// Named queue id (settings.queues); None is the main queue.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<String>,
     #[serde(default)]
     pub media: Option<MediaOptions>,
     #[serde(default)]
@@ -284,6 +287,8 @@ pub struct AddRequest {
     pub trackers: Vec<String>,
     pub allow_duplicate: bool,
     pub later: bool,
+    /// Named queue to put the download in (None = main queue).
+    pub queue: Option<String>,
     pub mirrors: Vec<String>,
     pub tags: Vec<String>,
     pub login_user: Option<String>,

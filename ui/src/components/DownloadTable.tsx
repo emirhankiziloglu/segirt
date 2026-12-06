@@ -49,7 +49,8 @@ import {
   Tags,
   Trash2,
   Wifi,
-  X
+  X,
+  ListOrdered
 } from 'lucide-react';
 import type { Download } from '../types';
 import { api, errorText } from '../lib/api';
@@ -421,7 +422,7 @@ const outside = (e: globalThis.PointerEvent) => e.clientX <= 0 || e.clientY <= 0
 
 /* ---------- one row ---------- */
 
-type Sub = null | 'category' | 'speed';
+type Sub = null | 'category' | 'speed' | 'queue';
 
 const Row = memo(function Row({
   d,
@@ -703,6 +704,13 @@ const Row = memo(function Row({
               <ListItemText>{t('Category…')}</ListItemText>
               <ChevronRight size={16} />
             </MenuItem>,
+            (settings?.queues?.length ?? 0) > 0 && d.status !== 'completed' && (
+              <MenuItem key="queue" onClick={() => setSub('queue')}>
+                <ListOrdered size={16} />
+                <ListItemText>{t('Move to queue…')}</ListItemText>
+                <ChevronRight size={16} />
+              </MenuItem>
+            ),
             d.status === 'completed' && d.kind !== 'torrent' && (ARCHIVE_EXT.test(d.name) || d.extractState) && d.extractState !== 'extracting' && (
               <MenuItem key="extract" onClick={() => (close(), run(() => api.extractDownload(d.id)))}>
                 <Archive size={16} />
@@ -781,6 +789,23 @@ const Row = memo(function Row({
               </MenuItem>
             ))
           ]}
+          {sub === 'queue' && [
+            <MenuItem key="back" onClick={() => setSub(null)}>
+              <ChevronLeft size={16} />
+              <ListItemText>{t('Move to queue…')}</ListItemText>
+            </MenuItem>,
+            <Divider key="bd" />,
+            ...[{ id: 'main', name: t('Main queue') }, ...(settings?.queues ?? [])].map((q) => (
+              <MenuItem
+                key={q.id}
+                selected={(d.queue && settings?.queues?.some((x) => x.id === d.queue) ? d.queue : 'main') === q.id}
+                onClick={() => (close(), run(() => api.setQueue(bulkItems().map((x) => x.id), q.id === 'main' ? null : q.id)))}
+              >
+                <Box sx={{ width: 16 }} />
+                <ListItemText>{q.name}</ListItemText>
+              </MenuItem>
+            ))
+          ]}
           {sub === 'speed' && [
             <MenuItem key="back" onClick={() => setSub(null)}>
               <ChevronLeft size={16} />
@@ -806,6 +831,7 @@ function BulkBar({ items }: { items: Download[] }) {
   const checked = selection.use((s) => s.checked);
   const settings = useApp((s) => s.settings);
   const [catMenu, setCatMenu] = useState<HTMLElement | null>(null);
+  const [queueMenu, setQueueMenu] = useState<HTMLElement | null>(null);
   const [prioMenu, setPrioMenu] = useState<HTMLElement | null>(null);
   const picked = items.filter((d) => checked.includes(d.id));
   const ids = picked.map((d) => d.id);
@@ -840,6 +866,20 @@ function BulkBar({ items }: { items: Download[] }) {
         <Divider />
         <MenuItem onClick={() => (setCatMenu(null), setCategory(ids, null))}>{t('Back to automatic')}</MenuItem>
       </Menu>
+      {(settings?.queues?.length ?? 0) > 0 && (
+        <>
+          <Button size="small" variant="outlined" onClick={(e) => setQueueMenu(e.currentTarget)}>
+            {t('Queue…')}
+          </Button>
+          <Menu anchorEl={queueMenu} open={!!queueMenu} onClose={() => setQueueMenu(null)}>
+            {[{ id: 'main', name: t('Main queue') }, ...(settings?.queues ?? [])].map((q) => (
+              <MenuItem key={q.id} onClick={() => (setQueueMenu(null), run(() => api.setQueue(ids, q.id === 'main' ? null : q.id)))}>
+                {q.name}
+              </MenuItem>
+            ))}
+          </Menu>
+        </>
+      )}
       <Button size="small" variant="outlined" onClick={(e) => setPrioMenu(e.currentTarget)}>
         {t('Priority')}
       </Button>

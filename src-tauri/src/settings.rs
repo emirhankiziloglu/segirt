@@ -132,6 +132,8 @@ pub struct Settings {
     pub scheduler_stop: String,
     pub scheduler_days: Vec<u8>,
     pub scheduler_scope: String,
+    /// Named queues next to the main one (IDM style): own concurrency and own schedule.
+    pub queues: Vec<QueueDef>,
     pub site_logins: Vec<SiteLogin>,
     pub site_limits: Vec<SiteLimit>,
     pub server_exceptions: Vec<ServerException>,
@@ -398,6 +400,7 @@ impl Default for Settings {
             scheduler_stop: "08:00".into(),
             scheduler_days: vec![0, 1, 2, 3, 4, 5, 6],
             scheduler_scope: "later".into(),
+            queues: Vec::new(),
             site_logins: Vec::new(),
             site_limits: Vec::new(),
             server_exceptions: Vec::new(),
@@ -796,6 +799,7 @@ impl Settings {
         self.scheduler_days.retain(|d| *d < 7);
         self.scheduler_days.sort_unstable();
         self.scheduler_days.dedup();
+        self.queues = normalize_queues(std::mem::take(&mut self.queues));
         for (t, fallback) in [
             (&mut self.scheduler_start, "02:00"),
             (&mut self.scheduler_stop, "08:00"),
@@ -1082,6 +1086,84 @@ pub struct SidebarGroup {
     pub title: String,
     pub items: Vec<String>,
     pub collapsed: bool,
+}
+
+/// The id downloads without a named queue belong to.
+pub const MAIN_QUEUE: &str = "main";
+pub const MAX_QUEUES: usize = 16;
+
+/// A named download queue. The main queue is not listed here: it keeps using
+/// `max_concurrent`, `sequential` and the `scheduler_*` settings.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QueueDef {
+    pub id: String,
+    pub name: String,
+    /// Downloads of this queue that run at the same time, on top of the other queues.
+    pub max_concurrent: u32,
+    /// Start the paused downloads of this queue at `start` on `days`.
+    pub schedule_enabled: bool,
+    pub start: String,
+    /// Pause the queue again at `stop`.
+    pub stop_enabled: bool,
+    pub stop: String,
+    pub days: Vec<u8>,
+}
+
+impl Default for QueueDef {
+    fn default() -> Self {
+        QueueDef {
+            id: String::new(),
+            name: String::new(),
+            max_concurrent: 1,
+            schedule_enabled: false,
+            start: "02:00".into(),
+            stop_enabled: false,
+            stop: "08:00".into(),
+            days: vec![0, 1, 2, 3, 4, 5, 6],
+        }
+    }
+}
+
+/// Keeps queue definitions usable: a unique, safe id (never "main"), a name, sane limits,
+/// valid times and days, and at most MAX_QUEUES.
+pub fn normalize_queues(list: Vec<QueueDef>) -> Vec<QueueDef> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for mut q in list {
+        q.name = q.name.trim().chars().take(60).collect();
+        if q.name.is_empty() {
+            continue;
+        }
+        let id: String = q
+            .id
+            .trim()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .take(40)
+            .collect();
+        let mut id = if id.is_empty() || id == MAIN_QUEUE { format!("q{}", out.len() + 1) } else { id };
+        while seen.contains(&id) {
+            id.push('x');
+        }
+        seen.insert(id.clone());
+        q.id = id;
+        q.max_concurrent = q.max_concurrent.clamp(1, 32);
+        if parse_hhmm(&q.start).is_none() {
+            q.start = "02:00".into();
+        }
+        if parse_hhmm(&q.stop).is_none() {
+            q.stop = "08:00".into();
+        }
+        q.days.retain(|d| *d < 7);
+        q.days.sort_unstable();
+        q.days.dedup();
+        out.push(q);
+        if out.len() == MAX_QUEUES {
+            break;
+        }
+    }
+    out
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -1781,6 +1863,28 @@ mod segirt_defaults {
     #[test]
     /// Writes the default settings as JSON for the UI dev mock:
     /// `SEGIRT_DUMP_DEFAULTS=../ui/src/dev/default-settings.json cargo test dump_default_settings -- --ignored`
+    #[test]
+    fn named_queues_are_kept_usable() {
+        let list = vec![
+            QueueDef { id: "night".into(), name: " Gece ".into(), max_concurrent: 0, start: "25:00".into(), days: vec![6, 1, 9, 1], ..QueueDef::default() },
+            QueueDef { id: "night".into(), name: "İkinci".into(), ..QueueDef::default() },
+            QueueDef { id: "main".into(), name: "Ana adı".into(), ..QueueDef::default() },
+            QueueDef { id: "x".into(), name: "   ".into(), ..QueueDef::default() },
+            QueueDef { id: "../evil".into(), name: "Kötü".into(), max_concurrent: 99, ..QueueDef::default() },
+        ];
+        let out = normalize_queues(list);
+        assert_eq!(out.len(), 4, "the nameless queue is dropped");
+        assert_eq!(out[0].name, "Gece");
+        assert_eq!(out[0].max_concurrent, 1);
+        assert_eq!(out[0].start, "02:00", "an invalid time falls back");
+        assert_eq!(out[0].days, vec![1, 6]);
+        assert_ne!(out[1].id, out[0].id, "ids stay unique");
+        assert_ne!(out[2].id, MAIN_QUEUE, "\"main\" is reserved for the main queue");
+        assert_eq!(out[3].id, "evil");
+        assert_eq!(out[3].max_concurrent, 32);
+        assert!(Settings::default().queues.is_empty(), "no named queues until the user makes one");
+    }
+
     #[test]
     #[ignore]
     fn dump_default_settings() {

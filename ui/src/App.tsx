@@ -13,7 +13,7 @@ import {
   Snackbar,
   Typography
 } from '@mui/material';
-import { Download as DownloadIcon, Plus, SearchX } from 'lucide-react';
+import { Download as DownloadIcon, Play, Plus, SearchX, Square } from 'lucide-react';
 import type { AddRequest, Download } from './types';
 import { api } from './lib/api';
 import { t } from './lib/i18n';
@@ -237,7 +237,26 @@ export function App() {
           </Box>
         ) : (
           <>
-            <Toolbar title={viewTitle(view as View)} query={query} onQuery={setQuery} searchRef={searchRef} onCreateTorrent={() => setCreateTorrent(true)} onClearAll={(all) => setClearAll(all)} />
+            <Toolbar
+              title={viewTitle(view as View)}
+              query={query}
+              onQuery={setQuery}
+              searchRef={searchRef}
+              onCreateTorrent={() => setCreateTorrent(true)}
+              onClearAll={(all) => setClearAll(all)}
+              actions={
+                view.startsWith('queue:') && (
+                  <>
+                    <Button variant="contained" startIcon={<Play size={16} />} onClick={() => run(() => api.queueStart(view.slice(6)), t('Queue started'))}>
+                      {t('Start queue')}
+                    </Button>
+                    <Button variant="outlined" startIcon={<Square size={15} />} onClick={() => run(() => api.queueStop(view.slice(6)), t('Queue stopped'))}>
+                      {t('Stop queue')}
+                    </Button>
+                  </>
+                )
+              }
+            />
 
             <Box sx={{ flex: 1, minHeight: 0, mx: 6, mb: 4 }}>
               <Box

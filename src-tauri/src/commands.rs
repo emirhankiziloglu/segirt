@@ -1175,6 +1175,24 @@ pub fn set_priority(mgr: Mgr<'_>, ids: Vec<String>, priority: i8) -> R<()> {
     mgr.set_priority(&ids, priority).map_err(anyhow_err)
 }
 
+/// Moves downloads to a named queue, or back to the main queue with `None` / "main".
+#[tauri::command]
+pub fn set_queue(mgr: Mgr<'_>, ids: Vec<String>, queue: Option<String>) -> R<()> {
+    mgr.set_queue(&ids, queue).map_err(anyhow_err)
+}
+
+/// Starts every paused or failed download of a queue; returns how many.
+#[tauri::command]
+pub async fn queue_start(mgr: Mgr<'_>, queue: String) -> R<usize> {
+    mgr.queue_start(&queue).await.map_err(anyhow_err)
+}
+
+/// Pauses every running or waiting download of a queue; returns how many.
+#[tauri::command]
+pub async fn queue_stop(mgr: Mgr<'_>, queue: String) -> R<usize> {
+    mgr.queue_stop(&queue).await.map_err(anyhow_err)
+}
+
 #[tauri::command]
 pub fn power_status(mgr: Mgr<'_>) -> Option<crate::manager::automation::PowerCountdown> {
     mgr.power_countdown()

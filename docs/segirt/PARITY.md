@@ -68,7 +68,11 @@ Kontrol sırasında bulunup düzeltilen hatalar:
 
 1. ~~**İstek sınırlayan sunucular:** bitişik aralığı devralma.~~ **Yapıldı (2026-12-06):** gerçek sunucuda paralel indirme 120 sn'den 8,8 sn'ye indi. Bkz. PERFORMANCE.md bölüm 6.
 2. **Sunucudan öğrenme:** 429 dönen sunucu için bağlantı sınırını otomatik öğrenip kalıcı kural oluşturma.
-3. **Adlı kuyruklar:** her biri kendi zamanlamasına sahip birden çok kuyruk (IDM'deki gibi).
+3. ~~**Adlı kuyruklar**~~ **Yapıldı (2026-12-06):** Ayarlar → Kuyruk ve zamanlama → Kuyruklar. Her kuyruğun kendi eşzamanlı indirme sayısı, başlama ve durma saatleri ve günleri var. Ana kuyruk eski ayarlarla aynen çalışıyor.
+   - **Kuyruk dışında kalanlar:** kuyruğu olmayan indirmeler ana kuyrukta kalıyor. Silinen bir kuyruğun indirmeleri ana kuyruğa dönüyor.
+   - **İndirmeyi kuyruğa koyma:** satır menüsünden, toplu seçim çubuğundan, yan menüye sürükleyerek ya da eklerken kuyruk seçerek.
+   - **Kuyruk görünümü:** yan menüde kuyruk seçilince "Kuyruğu başlat" ve "Kuyruğu durdur" düğmeleri çıkıyor.
+   - **Kontrol:** arka uç birim testleri ve tarayıcıda arayüz akışı. Zamanlayıcının gerçek saatte tetiklenmesi gerçek uygulamada denenmedi.
 4. **Site tarayıcı:** bir siteyi derinlemesine tarayıp dosyaları türe göre süzme.
 5. **Kotalı bağlantı modu:** günlük veya aylık veri sınırı, Windows'ta ölçülü bağlantıyı algılama.
 6. **Bulut paylaşım bağlantıları:** Google Drive, OneDrive, Dropbox ve Mega bağlantılarını doğrudan indirme.

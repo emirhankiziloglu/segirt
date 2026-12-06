@@ -29,7 +29,9 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  CalendarClock,
   Clock,
+  ListOrdered,
   Download as DownloadIcon,
   Eye,
   EyeOff,
@@ -64,7 +66,7 @@ import { CATEGORIES, inView, type Page, type View } from '../lib/model';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { bytes, count } from '../lib/format';
-import { goTo, openSettings, patchSettings, run, toast, useApp } from '../lib/store';
+import { getState, goTo, openSettings, patchSettings, run, toast, useApp } from '../lib/store';
 import { IconBox, SegirtMark } from './common';
 import { Flex } from './Flex';
 
@@ -81,6 +83,7 @@ const GROUP_MIME = 'application/x-segirt-sidebar-group';
  *   kind:http | kind:media | kind:torrent
  *   tag:<name>
  *   custom:<category name>
+ *   queue:main | queue:<id>        named queues (settings.queues)
  * Filter with matchesView() and title with viewTitle() instead of inView().
  * ------------------------------------------------------------------------------------------- */
 
@@ -97,7 +100,13 @@ export function categoryOf(d: Download, custom: CustomCategory[]): string {
   return d.category;
 }
 
-export function matchesView(d: Download, view: string, settings: Pick<Settings, 'customCategories'> | null | undefined): boolean {
+/** The queue a download is in: its named queue while that queue exists, else "main" (as the backend). */
+export function queueOf(d: Download, queues: { id: string }[] | undefined): string {
+  return d.queue && (queues ?? []).some((q) => q.id === d.queue) ? d.queue : 'main';
+}
+
+export function matchesView(d: Download, view: string, settings: Pick<Settings, 'customCategories' | 'queues'> | null | undefined): boolean {
+  if (view.startsWith('queue:')) return queueOf(d, settings?.queues) === view.slice(6);
   if (view === 'queued' || view === 'paused' || view === 'failed') return d.status === view;
   if (view.startsWith('kind:')) return d.kind === view.slice(5);
   if (view.startsWith('tag:')) return (d.tags ?? []).includes(view.slice(4));
@@ -122,12 +131,14 @@ const VIEW_TITLES: Record<string, string> = {
 export function viewTitle(view: string): string {
   if (view.startsWith('custom:')) return view.slice(7);
   if (view.startsWith('tag:')) return view.slice(4);
+  if (view === 'queue:main') return t('Main queue');
+  if (view.startsWith('queue:')) return getState().settings?.queues?.find((q) => q.id === view.slice(6))?.name ?? t('Queue');
   return t(VIEW_TITLES[view] ?? CATEGORIES.find((c) => c.key === view)?.label ?? 'All downloads');
 }
 
 /* ------------------------------------------------------------------------------------------- */
 
-const BUILT_IN: Record<string, string> = { sources: 'Sources', categories: 'Categories', tags: 'Tags', tools: 'Tools' };
+const BUILT_IN: Record<string, string> = { sources: 'Sources', queues: 'Queues', categories: 'Categories', tags: 'Tags', tools: 'Tools' };
 const TOOL_IDS = ['grabber', 'search', 'rss', 'stats', 'history', 'create', 'extension'];
 
 const STATUSES: { id: string; hid: string; label: string; icon: LucideIcon }[] = [
@@ -309,6 +320,7 @@ export function Sidebar({
   useApp((s) => s.langRev);
 
   const customCategories = settings?.customCategories ?? [];
+  const queues = settings?.queues ?? [];
   const hiddenList = settings?.sidebarHidden ?? [];
   const hidden = useMemo(() => new Set(hiddenList), [hiddenList]);
   const tiles = settings?.sidebarShortcuts === 'tiles';
@@ -326,10 +338,14 @@ export function Sidebar({
       c['kind:' + d.kind] = (c['kind:' + d.kind] ?? 0) + 1;
       const cat = 'cat:' + categoryOf(d, customCategories);
       c[cat] = (c[cat] ?? 0) + 1;
+      if (d.status !== 'completed') {
+        const q = 'queue:' + queueOf(d, queues);
+        c[q] = (c[q] ?? 0) + 1;
+      }
     }
     c.running = (c.active ?? 0) + (c.queued ?? 0);
     return c;
-  }, [downloads, customCategories]);
+  }, [downloads, customCategories, queues]);
 
   const tagCounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -385,6 +401,14 @@ export function Sidebar({
         dropKey: v
       };
     });
+    const queueRow = (id: string, label: string, icon: LucideIcon, title?: string) => {
+      const v = `queue:${id}`;
+      map[v] = { id: v, label, short: label, icon, on: onDownloads && view === (v as View), go: () => toggleGo(v), count: counts[v], tool: false, dropKey: v, title };
+    };
+    queueRow('main', t('Main queue'), ListOrdered);
+    for (const q of queues) {
+      queueRow(q.id, q.name, q.scheduleEnabled ? CalendarClock : ListOrdered, q.scheduleEnabled ? `${q.start}${q.stopEnabled ? ' – ' + q.stop : ''}` : undefined);
+    }
     const toolRow = (id: string, label: string, short: string, icon: LucideIcon, p: Page | null, action?: () => void, extra: Partial<Row> = {}) => {
       map[id] = { id, label: t(label), short: t(short), icon, on: p ? page === p : false, go: action ?? (() => goTo(p && page === p ? 'downloads' : p!)), tool: true, ...extra };
     };
@@ -400,7 +424,7 @@ export function Sidebar({
     return map;
     // toggleGo/go close over onView; they are recreated each render and read only current props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [counts, customCategories, onDownloads, view, page, settings?.rssEnabled, settings?.torrentEnabled, settings?.showStats, settings?.showHistory, settings?.historyEnabled, settings?.trustedExtensions, onCreateTorrent, onView]);
+  }, [counts, customCategories, queues, onDownloads, view, page, settings?.rssEnabled, settings?.torrentEnabled, settings?.showStats, settings?.showHistory, settings?.historyEnabled, settings?.trustedExtensions, onCreateTorrent, onView]);
 
   /* ---- layout ---- */
   const allItems = useMemo(() => {
@@ -409,10 +433,11 @@ export function Sidebar({
     const rank = (id: string) => (order.indexOf(id) === -1 ? order.length + cats.indexOf(id) : order.indexOf(id));
     return {
       sources: KINDS.map((k) => `kind:${k.id}`),
+      queues: ['queue:main', ...queues.map((q) => `queue:${q.id}`)],
       categories: [...cats].sort((a, b) => rank(a) - rank(b)),
       tools: TOOL_IDS
     } as Record<string, string[]>;
-  }, [customCategories, settings?.categoryOrder]);
+  }, [customCategories, queues, settings?.categoryOrder]);
 
   const layout = useMemo<SidebarGroup[]>(() => {
     const known = new Set(Object.values(allItems).flat());
@@ -437,7 +462,7 @@ export function Sidebar({
   const acceptsItems = (g: SidebarGroup) => g.id !== 'tags';
   const titleOf = (g: SidebarGroup) => (g.id in BUILT_IN ? t(BUILT_IN[g.id]) : g.title || t('New group'));
   const visibleRows = (g: SidebarGroup) => g.items.map((i) => rows[i]).filter((r) => r && (editMode || !hidden.has(r.id)));
-  const groupShown = (g: SidebarGroup) => (editMode || !hidden.has(`group:${g.id}`)) && (g.id === 'tags' ? settings?.showTags !== false && tagCounts.length > 0 : true);
+  const groupShown = (g: SidebarGroup) => (editMode || !hidden.has(`group:${g.id}`)) && (g.id === 'tags' ? settings?.showTags !== false && tagCounts.length > 0 : g.id === 'queues' ? queues.length > 0 : true);
 
   const saveLayout = (next: SidebarGroup[]) => patchSettings({ sidebarLayout: next });
   const toggleHidden = (id: string) => patchSettings({ sidebarHidden: hiddenList.includes(id) ? hiddenList.filter((h) => h !== id) : [...hiddenList, id] });
@@ -535,6 +560,12 @@ export function Sidebar({
   };
 
   const dropDownloads = async (ids: string[], category: string) => {
+    if (category.startsWith('queue:')) {
+      const q = category.slice(6);
+      await run(() => api.setQueue(ids, q === 'main' ? null : q));
+      toast('success', t('{count} moved to the queue {name}', { count: ids.length, name: viewTitle(category) }));
+      return;
+    }
     const auto = ids.filter((id) => {
       const d = downloads.find((x) => x.id === id);
       if (!d) return false;
