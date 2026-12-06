@@ -11,7 +11,6 @@ use crate::media::{MediaInfo, ToolStatus};
 use crate::model::{AddRequest, BrowserCookie, DownloadView};
 use crate::settings::Settings;
 use crate::torrent::{TorrentDetails, TorrentPreview, TorrentSource};
-use crate::updates::{self, AppUpdate};
 
 type Mgr<'a> = State<'a, Arc<Manager>>;
 type R<T> = Result<T, String>;
@@ -943,37 +942,21 @@ pub async fn install_deno(app: AppHandle, mgr: Mgr<'_>) -> R<String> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateReport {
-    app: AppUpdate,
-    app_managed_by: Option<String>,
     components: Vec<crate::media::ComponentUpdate>,
     checked_at: i64,
 }
 
 #[tauri::command]
 pub async fn check_updates(mgr: Mgr<'_>) -> R<UpdateReport> {
-    let (app, ytdlp, ffmpeg, deno) = tokio::join!(
-        updates::check_app(&mgr.api_client),
+    let (ytdlp, ffmpeg, deno) = tokio::join!(
         mgr.tools.ytdlp_update(),
         mgr.tools.ffmpeg_update(),
         mgr.tools.deno_update()
     );
-    let app_managed_by = crate::sandbox::current()
-        .map(|s| match s {
-            crate::sandbox::Sandbox::Flatpak(_) => "flatpak".to_string(),
-            crate::sandbox::Sandbox::Snap(_) => "snap".to_string(),
-        })
-        .or_else(|| crate::sandbox::pacman_managed().then(|| "aur".to_string()));
     Ok(UpdateReport {
-        app,
-        app_managed_by,
         components: vec![ytdlp, ffmpeg, deno],
         checked_at: crate::util::now_ms(),
     })
-}
-
-#[tauri::command]
-pub async fn check_app_update(mgr: Mgr<'_>) -> R<AppUpdate> {
-    Ok(updates::check_app(&mgr.api_client).await)
 }
 
 #[tauri::command]
@@ -1201,42 +1184,6 @@ pub fn power_status(mgr: Mgr<'_>) -> Option<crate::manager::automation::PowerCou
 #[tauri::command]
 pub fn power_cancel(mgr: Mgr<'_>) {
     mgr.cancel_power_action();
-}
-
-#[tauri::command]
-pub async fn download_app_update(
-    app: AppHandle,
-    mgr: Mgr<'_>,
-) -> R<Option<crate::selfupdate::ReadyUpdate>> {
-    crate::selfupdate::fetch_latest(&app, &mgr.api_client)
-        .await
-        .map_err(err)
-}
-
-#[tauri::command]
-pub fn mandatory_update_status() -> Option<crate::selfupdate::MandatoryStatus> {
-    crate::selfupdate::mandatory_status()
-}
-
-#[tauri::command]
-pub async fn retry_mandatory_update(app: AppHandle, mgr: Mgr<'_>) -> R<()> {
-    crate::selfupdate::mandatory_update(&app, &mgr.api_client).await;
-    Ok(())
-}
-
-#[tauri::command]
-pub fn app_update_ready() -> Option<crate::selfupdate::ReadyUpdate> {
-    crate::selfupdate::ready()
-}
-
-#[tauri::command]
-pub async fn install_app_update(app: AppHandle, mgr: Mgr<'_>) -> R<()> {
-    mgr.shutdown().await;
-    if !crate::selfupdate::install_ready(true, true).map_err(anyhow_err)? {
-        return Err("no update has been downloaded".into());
-    }
-    app.exit(0);
-    Ok(())
 }
 
 #[tauri::command]

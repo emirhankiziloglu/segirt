@@ -4312,7 +4312,6 @@ impl Manager {
     }
 
     async fn keep_tools_updated(self: Arc<Self>) {
-        crate::selfupdate::wait_for_startup_check().await;
         loop {
             let mut retry_soon = false;
             if self.settings().media_enabled {

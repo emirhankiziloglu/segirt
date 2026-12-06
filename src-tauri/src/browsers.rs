@@ -13,9 +13,6 @@ pub struct Browser {
     pub engine: String,
     pub path: String,
     pub extensions_page: String,
-    pub flatpak: Option<String>,
-    pub flatpak_autostart: bool,
-    pub flatpak_grant: Option<String>,
 }
 
 #[allow(dead_code)]
@@ -50,16 +47,7 @@ fn signed_file(json: &serde_json::Value) -> Option<(String, String)> {
         .then_some((url, hash))
 }
 
-pub fn xpi_dir(app: &AppHandle, browser: &Browser) -> Result<PathBuf> {
-    if let Some(id) = &browser.flatpak {
-        let home = crate::flatpak::home().context("HOME is not set")?;
-        return Ok(crate::flatpak::data_dir(&home, id));
-    }
-    if cfg!(target_os = "linux") {
-        if let Ok(dir) = app.path().download_dir() {
-            return Ok(dir);
-        }
-    }
+pub fn xpi_dir(app: &AppHandle, _browser: &Browser) -> Result<PathBuf> {
     app.path().app_data_dir().context("no app data dir")
 }
 
@@ -577,32 +565,9 @@ pub fn detect() -> Vec<Browser> {
             list.push(extra);
         }
     }
-    if cfg!(target_os = "linux") {
-        if let Some(home) = crate::flatpak::home() {
-            list.extend(flatpak_browsers(&home, &crate::flatpak::roots(&home)));
-        }
-    }
     list
 }
 
-fn flatpak_browsers(home: &Path, roots: &[PathBuf]) -> Vec<Browser> {
-    crate::flatpak::installed(roots)
-        .into_iter()
-        .filter_map(|app| {
-            let k = KNOWN.iter().find(|k| k.id == app.browser)?;
-            Some(Browser {
-                id: format!("flatpak:{}", app.id),
-                name: format!("{} (Flatpak)", app.name.unwrap_or(k.name)),
-                engine: k.engine.into(),
-                path: format!("flatpak run {}", app.id),
-                extensions_page: k.page.into(),
-                flatpak: Some(app.id.into()),
-                flatpak_autostart: crate::flatpak::can_start_host(home, roots, app.id),
-                flatpak_grant: Some(crate::flatpak::grant_command(app.id)),
-            })
-        })
-        .collect()
-}
 
 #[cfg(not(windows))]
 fn registered_browsers() -> Vec<Browser> {
@@ -850,14 +815,7 @@ pub fn open_store(browser: &Browser) -> Result<()> {
 }
 
 fn open_in(browser: &Browser, target: &str) -> Result<()> {
-    let mut cmd = match &browser.flatpak {
-        Some(id) => {
-            let mut c = Command::new("flatpak");
-            c.args(["run", id]);
-            c
-        }
-        None => Command::new(&browser.path),
-    };
+    let mut cmd = Command::new(&browser.path);
     cmd.arg(target)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -919,97 +877,15 @@ pub fn extension_build(app: &AppHandle) -> Option<String> {
 pub fn extension_folder(app: &AppHandle, firefox: bool) -> Result<PathBuf> {
     let src = bundled_extension(app, firefox)
         .context("the browser extension is not bundled with this build")?;
-    match crate::sandbox::current() {
-        Some(crate::sandbox::Sandbox::Snap(name)) => {
-            return Ok(crate::sandbox::snap_host_path(&name, &src))
-        }
-        Some(crate::sandbox::Sandbox::Flatpak(_)) => {}
-        None if std::env::var_os("APPIMAGE").is_none() => return Ok(src),
-        None => {}
-    }
-    let dest = app
-        .path()
-        .app_data_dir()
-        .context("no app data dir")?
-        .join(if firefox {
-            "browser-extension-firefox"
-        } else {
-            "browser-extension"
-        });
-    copy_dir(&src, &dest)?;
-    Ok(dest)
+    // Windows loads the unpacked extension straight from the installation folder.
+    Ok(src)
 }
 
 pub fn extension_folder_for(app: &AppHandle, browser: &Browser) -> Result<PathBuf> {
-    let firefox = browser.engine == "firefox";
-    let Some(id) = &browser.flatpak else {
-        return extension_folder(app, firefox);
-    };
-    let src = bundled_extension(app, firefox)
-        .context("the browser extension is not bundled with this build")?;
-    let home = crate::flatpak::home().context("HOME is not set")?;
-    let dest = crate::flatpak::data_dir(&home, id).join(if firefox {
-        "browser-extension-firefox"
-    } else {
-        "browser-extension"
-    });
-    copy_dir(&src, &dest)?;
-    Ok(dest)
+    extension_folder(app, browser.engine == "firefox")
 }
 
-pub fn refresh_copies(app: &AppHandle) {
-    let mut bases = Vec::new();
-    let flatpak = matches!(
-        crate::sandbox::current(),
-        Some(crate::sandbox::Sandbox::Flatpak(_))
-    );
-    if std::env::var_os("APPIMAGE").is_some() || flatpak {
-        bases.extend(app.path().app_data_dir().ok());
-    }
-    if cfg!(target_os = "linux") {
-        if let Some(home) = crate::flatpak::home() {
-            bases.extend(
-                crate::flatpak::APPS
-                    .iter()
-                    .map(|a| crate::flatpak::data_dir(&home, a.id)),
-            );
-        }
-    }
-    for base in bases {
-        for (folder, firefox) in [
-            ("browser-extension", false),
-            ("browser-extension-firefox", true),
-        ] {
-            let dest = base.join(folder);
-            if !dest.join("manifest.json").is_file() {
-                continue;
-            }
-            if let Some(src) = bundled_extension(app, firefox) {
-                if let Err(e) = copy_dir(&src, &dest) {
-                    tracing::warn!("could not refresh {}: {e:#}", dest.display());
-                }
-            }
-        }
-    }
-}
 
-fn copy_dir(src: &Path, dest: &Path) -> Result<()> {
-    std::fs::create_dir_all(dest)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let to = dest.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_dir(&entry.path(), &to)?;
-        } else if let Err(e) = std::fs::copy(entry.path(), &to) {
-            if !to.exists() {
-                return Err(e)
-                    .with_context(|| format!("could not copy {}", entry.path().display()));
-            }
-            tracing::warn!("kept the existing {}: {e}", to.display());
-        }
-    }
-    Ok(())
-}
 
 #[cfg(test)]
 mod tests {
@@ -1039,53 +915,6 @@ mod tests {
         assert_eq!(expand_env("plain").as_deref(), Some("plain"));
     }
 
-    #[test]
-    fn lists_flatpak_browsers() {
-        let home = std::env::temp_dir().join(format!("mdm-browsers-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        let root = home.join(".local/share/flatpak");
-        for id in [
-            "org.mozilla.firefox",
-            "io.github.ungoogled_software.ungoogled_chromium",
-        ] {
-            std::fs::create_dir_all(root.join("app").join(id).join("current")).unwrap();
-        }
-        let list = flatpak_browsers(&home, &[root]);
-        let summary: Vec<_> = list
-            .iter()
-            .map(|b| {
-                (
-                    b.id.as_str(),
-                    b.name.as_str(),
-                    b.engine.as_str(),
-                    b.path.as_str(),
-                )
-            })
-            .collect();
-        assert_eq!(
-            summary,
-            vec![
-                (
-                    "flatpak:io.github.ungoogled_software.ungoogled_chromium",
-                    "Ungoogled Chromium (Flatpak)",
-                    "chromium",
-                    "flatpak run io.github.ungoogled_software.ungoogled_chromium"
-                ),
-                (
-                    "flatpak:org.mozilla.firefox",
-                    "Mozilla Firefox (Flatpak)",
-                    "firefox",
-                    "flatpak run org.mozilla.firefox"
-                ),
-            ]
-        );
-        assert!(list.iter().all(|b| !b.flatpak_autostart));
-        assert_eq!(
-            list[1].flatpak_grant.as_deref(),
-            Some("flatpak override --user --talk-name=org.freedesktop.Flatpak org.mozilla.firefox")
-        );
-        let _ = std::fs::remove_dir_all(&home);
-    }
 
     #[test]
     fn detected_browsers_have_distinct_paths() {

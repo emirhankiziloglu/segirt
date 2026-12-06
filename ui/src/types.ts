@@ -754,16 +754,6 @@ export interface ToolProgress {
   done: boolean;
 }
 
-export interface AppUpdate {
-  current: string;
-  latest: string | null;
-  hasUpdate: boolean;
-  url: string;
-  notes: string | null;
-  publishedAt: string | null;
-  error: string | null;
-}
-
 export interface ComponentUpdate {
   id: 'ytdlp' | 'ffmpeg' | 'deno';
   installed: string | null;
@@ -775,8 +765,6 @@ export interface ComponentUpdate {
 }
 
 export interface UpdateReport {
-  app: AppUpdate;
-  appManagedBy: 'flatpak' | 'snap' | 'aur' | null;
   components: ComponentUpdate[];
   checkedAt: number;
 }
@@ -831,14 +819,6 @@ export interface Browser {
   engine: 'chromium' | 'firefox';
   path: string;
   extensionsPage: string;
-  flatpak?: string | null;
-  flatpakAutostart?: boolean;
-  flatpakGrant?: string | null;
-}
-
-export interface ReadyUpdate {
-  version: string;
-  path: string;
 }
 
 export interface BatchItem {
@@ -922,12 +902,6 @@ export interface FeedView {
   enabled: boolean;
   state: { title?: string | null; items: RssItem[]; error?: string | null; updated?: number | null };
   downloaded: string[];
-}
-
-export interface MandatoryUpdate {
-  version: string;
-  phase: 'downloading' | 'installing' | 'failed';
-  error: string | null;
 }
 
 export interface CloudFinding {

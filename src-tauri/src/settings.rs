@@ -1861,9 +1861,6 @@ mod segirt_defaults {
     use super::*;
 
     #[test]
-    /// Writes the default settings as JSON for the UI dev mock:
-    /// `SEGIRT_DUMP_DEFAULTS=../ui/src/dev/default-settings.json cargo test dump_default_settings -- --ignored`
-    #[test]
     fn named_queues_are_kept_usable() {
         let list = vec![
             QueueDef { id: "night".into(), name: " Gece ".into(), max_concurrent: 0, start: "25:00".into(), days: vec![6, 1, 9, 1], ..QueueDef::default() },
@@ -1885,6 +1882,8 @@ mod segirt_defaults {
         assert!(Settings::default().queues.is_empty(), "no named queues until the user makes one");
     }
 
+    /// Writes the default settings as JSON for the UI dev mock:
+    /// `SEGIRT_DUMP_DEFAULTS=../ui/src/dev/default-settings.json cargo test dump_default_settings -- --ignored`
     #[test]
     #[ignore]
     fn dump_default_settings() {

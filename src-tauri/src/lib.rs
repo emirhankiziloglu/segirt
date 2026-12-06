@@ -16,7 +16,6 @@ mod dragout;
 mod engine;
 mod extras;
 mod feeds;
-mod flatpak;
 mod i18n;
 mod ipfilter;
 mod manager;
@@ -32,11 +31,9 @@ mod remote;
 mod remote_archive;
 mod resolver;
 mod rss;
-mod sandbox;
 mod search;
 mod secret;
 mod security;
-mod selfupdate;
 mod settings;
 mod shred;
 mod spinner;
@@ -45,7 +42,6 @@ mod torrent;
 mod trackers;
 mod tray;
 mod unpack;
-mod updates;
 mod util;
 mod virustotal;
 mod wallpaper;
@@ -171,7 +167,6 @@ pub fn run() {
             }
             let mgr = Manager::new(handle.clone())?;
             app.manage(mgr.clone());
-            selfupdate::init(&mgr.paths.data);
             let settings = mgr.settings_copy();
             if portable::dir().is_none() {
                 use tauri_plugin_autostart::ManagerExt;
@@ -188,11 +183,6 @@ pub fn run() {
             }
             tray::create(&handle, &settings.language)?;
             tray::start_animation(&handle);
-            let refresh = handle.clone();
-            std::thread::spawn(move || browsers::refresh_copies(&refresh));
-            if let Some(dir) = portable::dir() {
-                std::thread::spawn(move || portable::cleanup(&dir));
-            }
             if let Some(w) = handle.get_webview_window("main") {
                 appearance::apply_settings(&w, &settings);
             }
@@ -210,35 +200,6 @@ pub fn run() {
             tauri::async_runtime::spawn(mgr.clone().background());
             handle_args(&handle, std::env::args().skip(1));
 
-            {
-                let mgr2 = mgr.clone();
-                tauri::async_runtime::spawn(async move {
-                    if updates::SELF_UPDATE
-                        && (!cfg!(debug_assertions) || updates::test_mode())
-                        && mgr2.settings().auto_update
-                    {
-                        selfupdate::mandatory_update(&mgr2.app, &mgr2.api_client).await;
-                    }
-                    selfupdate::startup_check_done();
-                    loop {
-                        tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
-                        if !updates::SELF_UPDATE {
-                            continue;
-                        }
-                        let info = updates::check_app(&mgr2.api_client).await;
-                        if info.has_update {
-                            let _ = mgr2.app.emit("app://update", info);
-                            if !cfg!(debug_assertions) && mgr2.settings().auto_update {
-                                if let Err(e) =
-                                    selfupdate::fetch_latest(&mgr2.app, &mgr2.api_client).await
-                                {
-                                    tracing::warn!("automatic update failed: {e:#}");
-                                }
-                            }
-                        }
-                    }
-                });
-            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -316,7 +277,6 @@ pub fn run() {
             commands::install_deno,
             commands::install_ffmpeg,
             commands::check_updates,
-            commands::check_app_update,
             commands::check_component,
             commands::disk_space,
             commands::reload_ip_filter,
@@ -409,11 +369,6 @@ pub fn run() {
             commands::tracker_open,
             commands::search_sites,
             commands::torrent_search,
-            commands::download_app_update,
-            commands::app_update_ready,
-            commands::mandatory_update_status,
-            commands::retry_mandatory_update,
-            commands::install_app_update,
             commands::quit_app,
         ])
         .build(tauri::generate_context!())
@@ -444,11 +399,6 @@ pub fn run() {
             if let Some(mgr) = app.try_state::<Arc<Manager>>() {
                 let mgr = mgr.inner().clone();
                 tauri::async_runtime::block_on(async move { mgr.shutdown().await });
-                if !cfg!(debug_assertions) {
-                    if let Err(e) = selfupdate::install_ready(false, false) {
-                        tracing::warn!("could not install the update: {e:#}");
-                    }
-                }
             }
         }
         _ => {}
