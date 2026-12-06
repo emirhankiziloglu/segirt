@@ -82,7 +82,7 @@ Uygulama etkin indirme varken parça durumunu artık her saniye kaydediyor (önc
 
 Ortak sebep: hedef düşünce ana döngü fazla bağlantıları emekliye ayırıyor ve bunu veri akıtan bağlantılar tüketiyor. Ayrıca parça sayısı yüksek kaldığı için istek sayısı düşmüyor. Dağıtılan motor bu yüzden Multron'un `give_way` davranışını koruyor.
 
-**Önerilen sonraki iyileştirme:** reddedilen veya biten bir bağlantının sahipsiz bitişik aralığını, aynı aralığın hemen önünde akan bağlantıya devretmek. Bunun için açık uçlu ya da genişletilebilir aralık istekleri gerekir. Ölçüm hedefi: bu senaryoda 6 sn civarı ve 10'dan az istek, normal senaryoda gerileme yok.
+**Önerilen sonraki iyileştirme (bölüm 6'da yapıldı):** reddedilen veya biten bir bağlantının sahipsiz bitişik aralığını, aynı aralığın hemen önünde akan bağlantıya devretmek. Bunun için açık uçlu ya da genişletilebilir aralık istekleri gerekir. Ölçüm hedefi: bu senaryoda 6 sn civarı ve 10'dan az istek, normal senaryoda gerileme yok.
 
 ## 5. Gerçek internet (Hetzner hız testi dosyası, 100 MB, tek tekrar)
 
@@ -96,7 +96,57 @@ Ortak sebep: hedef düşünce ana döngü fazla bağlantıları emekliye ayırı
 | Segirt, 16 sabit | 95,5 sn, 1,0 MiB/sn | 188 sn |
 | aria2 `-x16` | 429 ile başarısız | 5,9 sn, 17 MiB/sn |
 
-**Not:** "Sonra" satırları, sonradan geri alınan ilk 429 denemesiyle (genel soğuma) ölçüldü. Dağıtılan motor bu sunucuda "Önce" satırlarındaki Multron davranışını gösterir. Sunucu kısıtladığında Segirt'in paralel modu tek akıştan belirgin şekilde yavaş kalıyor. Bölüm 4'teki önerilen iyileştirme bu davranışı da hedefliyor. O zamana kadar bu tür sunucular için Ayarlar → Bağlantı ve hız → Sunucu başına sınırlar bölümünde sunucuya 1-2 bağlantı tanımlamak en hızlı sonucu verir.
+**Not:** "Sonra" satırları, sonradan geri alınan ilk 429 denemesiyle (genel soğuma) ölçüldü. Dağıtılan motor bu sunucuda "Önce" satırlarındaki Multron davranışını gösterir. Bu davranış bölüm 6'daki parça devralma ve bağlantı geri kazanma ile düzeltildi: aynı sunucuda varsayılan paralel indirme 120 sn yerine 8,8 sn sürüyor.
+
+## 6. Parça devralma ve bağlantı geri kazanma (2026-12-06)
+
+Bölüm 4 ve 5'te ölçülen zayıflık giderildi. İki değişiklik var (`src-tauri/src/engine/mod.rs`):
+
+1. **Parça devralma.** Her bağlantı açık uçlu aralık ister (`bytes=N-`). Kendi parçasının sonuna gelen bağlantı, hemen arkasındaki parçaya henüz kimse başlamadıysa o parçayı devralır ve aynı yanıttan okumaya devam eder. Yeni istek açılmaz. Arkadaki parça doluysa ya da başka bir bağlantıda ise bağlantı kapanır. Pencere ve istek başına sınır kullanan indirmeler kapalı aralıkta kalır.
+2. **Bağlantıyı geri kazanma.** Site bir bağlantıyı reddedince (429/503) sayı eskisi gibi düşer. Ardından 2 saniyede bir, bir bağlantı yeniden denenir ve bu, ilk istenen sayıya kadar sürer. Site yine reddederse bekleme ikiye katlanır (en çok 30 sn). Bağlantı 3 saniye reddedilmezse bekleme yeniden 2 saniyeye iner. Devralma sayesinde geri kazanılan her bağlantı tek bir istekle dosyanın uzun bir bölümünü okur.
+
+Aynı derlemenin `--closed-ranges` seçeneği eski davranışı (kapalı aralık, devralma yok) verir. Böylece önce ve sonra değerleri aynı makinede, aynı oturumda ölçüldü (`run.mjs --ab`).
+
+**İstek hızı sınırlı yerel sunucu** (64 MiB, saniyede 2 istek, en çok 2 ani istek), `bench/ratelimit-takeover.json` ve `bench/ratelimit-regain.json`:
+
+| Segirt motoru | Süre | İstek | Reddedilen | En çok eşzamanlı |
+|---|---|---|---|---|
+| Eski (kapalı aralık, geri kazanma yok) | 17,5 sn | 17,5 | 15,5 | 1,5 |
+| Yalnız devralma | 16,3 sn | 2,5 | 15 | 1 |
+| **Devralma ve geri kazanma (dağıtılan)** | **8,3 sn** | 13 | 15,5 | 4 |
+| aria2 `-x16` | 5,9 sn | 7,5 | 14 | 4 |
+| Tek bağlantı | 16,3 sn | 2 | 0 | 1 |
+
+Yalnız devralma, istek sayısını 17'den 3'e indirdi. Ancak ilk retlerden sonra tek bağlantı kaldığı için süre değişmedi. Geri kazanma eklenince süre yarıya indi. Bir saniyelik geri kazanma adımı da denendi: 10,1 sn ve daha çok ret (22) verdiği için alınmadı. aria2 bu senaryoda hâlâ yaklaşık 2,4 sn önde.
+
+**Normal sunucu, gerileme kontrolü** (128 MiB, bağlantı başına 4 MiB/sn, 40 ms), `bench/local-takeover.json`:
+
+| Segirt motoru | Varsayılan | 16 sabit |
+|---|---|---|
+| Eski (kapalı aralık) | 2,60 sn | 2,43 sn |
+| Yeni | 2,58 sn | 2,70 sn |
+| aria2 `-x16` | — | 2,68 sn |
+
+Varsayılanda fark yok. 16 sabitte 0,27 sn'lik fark tekrarlar arasındaki oynama düzeyinde. Bedel: açık uçlu aralıkta bağlantı kapanırken sunucunun yoldaki birkaç yüz KB'ı boşa gider. Bu senaryoda toplam yaklaşık 1 MiB (129 MiB gönderildi, 128 MiB gerekiyordu).
+
+**Kesinti ve sürdürme**, `bench/resume-takeover.json`:
+- Duraklatıp sürdürmede 0,9 MiB yeniden indi; önce 0,5 MiB'tı.
+- 1 sn kayıt aralığıyla süreç öldürüldüğünde 16 MiB yeniden indi, önceki değerle aynı.
+- Dosya değişince indirme baştan başladı ve SHA-256 doğru çıktı.
+
+**Gerçek internet** (Hetzner, 100 MB, her araç 1 kez, çalışmalar arasında 45 sn bekleme), `bench/internet-takeover-2.json`:
+
+| Araç | Süre |
+|---|---|
+| Segirt, tek bağlantı | 4,5 sn |
+| aria2 `-x1` | 5,7 sn |
+| **Segirt, varsayılan paralel (yeni)** | **8,8 sn** |
+| Segirt, 16 sabit (yeni) | 11,6 sn |
+| aria2 `-x16` | 6,8 sn |
+| Segirt, varsayılan paralel (eski motor) | 120,5 sn |
+| Segirt, 16 sabit (eski motor) | 116,8 sn |
+
+Bu sunucuda paralel indirme eskisine göre yaklaşık 13 kat hızlandı. Sunucu tek bağlantıya tam hız verdiği için tek akış hâlâ en hızlısı. Bekleme koymadan yapılan ilk turda (`bench/internet-takeover.json`) yeni varsayılan 5,4 sn sürdü. O turdaki üç çalışma ise, aria2 dahil, sunucu IP'yi geçici olarak engellediği için ilk istekte başarısız oldu. Bu başarısızlıklar motordan değil, sunucudan kaynaklanıyor.
 
 ## Tekrarlamak için
 
@@ -118,6 +168,14 @@ node scripts/bench/run.mjs --repeats 2 --size-mib 32 --latency-ms 150 --prewarm
 
 ```bash
 node scripts/bench/resume.mjs
+```
+
+```bash
+node scripts/bench/run.mjs --local --repeats 2 --size-mib 64 --rate-kib 4096 --latency-ms 40 --req-rate 2 --req-burst 2 --ab
+```
+
+```bash
+node scripts/bench/run.mjs --internet https://nbg1-speed.hetzner.com/100MB.bin --repeats 1 --ab --pause-s 45
 ```
 
 ```bash

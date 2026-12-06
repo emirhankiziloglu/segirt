@@ -58,15 +58,15 @@ Kontrol sırasında bulunup düzeltilen hatalar:
 
 ## Bilinen eksikler ve sonraki adımlar
 
-- **Satırdan kategoriye sürükleme:** indirme satırını yan menüdeki bir kategoriye sürükleyerek taşıma bağlanmadı. Satırlar şu an Windows'a dosya olarak sürükleniyor; yan menü bırakma hedefi hazır.
-- **İki oynatma penceresi:** oynatma penceresinin iki kopyası var. İndirme listesi genel `PlaybackDialog`'u, torrent arama sayfası kendi `Watch` penceresini kullanıyor. Tek pencereye indirilmeli.
+- ~~Satırdan kategoriye sürükleme~~: yapıldı. Satır pencere içinde bir kategoriye bırakılınca o kategoriye taşınıyor, pencere dışına sürüklenince dosya olarak çıkıyor.
+- ~~İki oynatma penceresi~~: yapıldı, tek pencere kaldı.
 - **Görsel efekt anahtarları:** görünümdeki "efektler" anahtarlarının çoğu (arka plan ışığı, kart hareketi ve benzerleri) kaydediliyor, ama Segirt arayüzünde karşılık gelen bir animasyon yok. Yalnızca "açılış animasyonları" ve hareketi kapatma etkili. Bilinçli olarak sade bırakıldı.
 - **Anında kaydedilen torrent ayarları:** torrent ayarları her değişiklikte hemen kaydediliyor. Multron'da "Kaydet" düğmesi vardı. Motorun port gibi değişikliklerde yeniden başlaması hızlı, ama gerçek uygulamada denenmeli.
 - **Kurulum sihirbazı düğmesi:** Ayarlar → Tarayıcı'da Multron'daki "Kurulum sihirbazını aç" düğmesi yok. İlk açılıştaki sihirbaz ve tarayıcı başına kurulum düğmeleri var.
 
 ## Multron'un ötesine geçecek özellik adayları
 
-1. **İstek sınırlayan sunucular:** bu sunucular için motor iyileştirmesi; bitişik aralığı devralma. Ölçülen en büyük zayıflık bu (PERFORMANCE.md, bölüm 4).
+1. ~~**İstek sınırlayan sunucular:** bitişik aralığı devralma.~~ **Yapıldı (2026-12-06):** gerçek sunucuda paralel indirme 120 sn'den 8,8 sn'ye indi. Bkz. PERFORMANCE.md bölüm 6.
 2. **Sunucudan öğrenme:** 429 dönen sunucu için bağlantı sınırını otomatik öğrenip kalıcı kural oluşturma.
 3. **Adlı kuyruklar:** her biri kendi zamanlamasına sahip birden çok kuyruk (IDM'deki gibi).
 4. **Site tarayıcı:** bir siteyi derinlemesine tarayıp dosyaları türe göre süzme.

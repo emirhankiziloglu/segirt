@@ -5,6 +5,7 @@
 //
 // Options: --repeats N (default 3) --size-mib N --rate-kib N --latency-ms N
 //          --segirt PATH (segirt-bench.exe) --aria2 PATH --label NAME --out results.json
+//          --ab   also run Segirt with --closed-ranges (the engine before segment takeover)
 //
 // Every run downloads into an empty folder, checks SHA-256 against the source and
 // records wall time, CPU time, bytes written by the process and (local server only)
@@ -36,6 +37,9 @@ const aria2 = arg('--aria2', 'aria2c');
 const outFile = arg('--out', path.join(root, 'docs', 'segirt', 'bench', `results-${Date.now()}.json`));
 const internet = arg('--internet', null);
 const prewarm = has('--prewarm');
+const ab = has('--ab');
+// --pause-s N: wait between runs, so a public server's limit from the previous run has passed.
+const pauseS = Number(arg('--pause-s', 0));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'segirt-bench-'));
 
 function sha256(file) {
@@ -90,7 +94,14 @@ function tools(url, dir) {
     { scenario: 'single stream', tool: 'aria2 1.37 (-x1 -s1)', ...ariaRun('a1.bin', 1) },
     { scenario: 'parallel, default', tool: `${label} (default: 8, fast start, grow)`, ...segirtRun('s8.bin', []) },
     { scenario: 'parallel, 16 fixed', tool: `${label} (16 fixed)`, ...segirtRun('s16.bin', ['--threads', '16', '--no-grow']) },
-    { scenario: 'parallel, 16 fixed', tool: 'aria2 1.37 (-x16 -s16 -k1M)', ...ariaRun('a16.bin', 16) }
+    { scenario: 'parallel, 16 fixed', tool: 'aria2 1.37 (-x16 -s16 -k1M)', ...ariaRun('a16.bin', 16) },
+    // --ab: the same Segirt build with closed ranges only, i.e. the engine before segment takeover.
+    ...(ab
+      ? [
+          { scenario: 'parallel, default', tool: `${label} closed ranges (before takeover)`, ...segirtRun('c8.bin', ['--closed-ranges']) },
+          { scenario: 'parallel, 16 fixed', tool: `${label} 16 fixed, closed ranges (before takeover)`, ...segirtRun('c16.bin', ['--threads', '16', '--no-grow', '--closed-ranges']) }
+        ]
+      : [])
   ];
 }
 
@@ -115,6 +126,7 @@ async function main() {
   try {
     for (let rep = 1; rep <= repeats; rep++) {
       for (const t of tools(url, work)) {
+        if (pauseS > 0) await new Promise((r) => setTimeout(r, pauseS * 1000));
         try {
           fs.rmSync(t.file, { force: true });
           fs.rmSync(t.file + '.part', { force: true });

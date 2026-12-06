@@ -43,6 +43,13 @@ const KEEP_TRYING_AFTER: u64 = 4 * 1024 * 1024;
 const GROW_MIN_LEFT: u64 = 32 * 1024 * 1024;
 pub const GROW_CAP: u32 = 64;
 pub const FAST_START: u32 = 16;
+/// After a site refused a connection (429/503), one connection is tried again after this long;
+/// the wait doubles while the site keeps refusing, up to REGAIN_MAX.
+const REGAIN_AFTER: Duration = Duration::from_secs(2);
+const REGAIN_MAX: Duration = Duration::from_secs(30);
+/// A regained connection that was not refused within this long counts as accepted.
+const REGAIN_SETTLE: Duration = Duration::from_secs(3);
+const REGAIN_MIN_LEFT: u64 = 4 * 1024 * 1024;
 
 pub static REPLACE_SLOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -156,6 +163,10 @@ pub struct Progress {
     ceiling: AtomicU32,
     working: AtomicU32,
     proven: AtomicU32,
+    /// Connections the download had before the site first refused one (0 = never refused).
+    wanted: AtomicU32,
+    /// How many connections the site has refused so far.
+    refusals: AtomicU32,
 }
 
 impl Progress {
@@ -183,6 +194,8 @@ impl Progress {
             ceiling: AtomicU32::new(0),
             working: AtomicU32::new(0),
             proven: AtomicU32::new(0),
+            wanted: AtomicU32::new(0),
+            refusals: AtomicU32::new(0),
         })
     }
 
@@ -195,6 +208,7 @@ impl Progress {
 
     pub fn set_target(&self, threads: u32) {
         self.ceiling.store(0, Ordering::Relaxed);
+        self.wanted.store(0, Ordering::Relaxed);
         self.target.store(
             threads.clamp(1, crate::settings::MAX_THREADS),
             Ordering::Relaxed,
@@ -219,7 +233,11 @@ impl Progress {
                 .target
                 .compare_exchange_weak(t, t - 1, Ordering::Relaxed, Ordering::Relaxed)
             {
-                Ok(_) => return true,
+                Ok(_) => {
+                    let _ = self.wanted.compare_exchange(0, t, Ordering::Relaxed, Ordering::Relaxed);
+                    self.refusals.fetch_add(1, Ordering::Relaxed);
+                    return true;
+                }
                 Err(now) => t = now,
             }
         }
@@ -315,6 +333,25 @@ impl Progress {
             since: Some((now, at)),
         });
         Some(segs.len() - 1)
+    }
+
+    /// Lets the connection of segment `idx`, which reached its end, carry on into the segment
+    /// right behind it when nobody has started that one: same response, no new request. On
+    /// servers that limit requests this keeps the few accepted connections streaming instead of
+    /// asking again (and being refused) for every segment.
+    fn extend(&self, idx: usize) -> bool {
+        let mut segs = self.segs.lock();
+        let end = segs[idx].end;
+        let next = segs.iter().position(|s| {
+            s.start == end && s.end > s.start && !s.busy && s.pos == s.start && s.written == s.start
+        });
+        let Some(j) = next else {
+            return false;
+        };
+        let to = segs[j].end;
+        segs[j].end = segs[j].start;
+        segs[idx].end = to;
+        true
     }
 
     fn release(&self, idx: usize) -> Option<f64> {
@@ -769,6 +806,61 @@ async fn single_attempt(job: &Job) -> Result<bool> {
     Ok(true)
 }
 
+/// Wins back connections a site refused (see `give_way`): one at a time, after a wait that
+/// doubles while the site keeps refusing. With segment takeover each regained connection is one
+/// request for a long stretch of the file, so asking again costs the site little.
+struct Regain {
+    seen: u32,
+    changed: Instant,
+    wait: Duration,
+    trial: Option<Instant>,
+}
+
+impl Regain {
+    fn new() -> Self {
+        Self { seen: 0, changed: Instant::now(), wait: REGAIN_AFTER, trial: None }
+    }
+
+    fn tick(&mut self, job: &Job, running: u32) {
+        let p = &job.progress;
+        let now = Instant::now();
+        let refusals = p.refusals.load(Ordering::Relaxed);
+        if refusals != self.seen {
+            self.seen = refusals;
+            self.changed = now;
+            if self.trial.take().is_some() {
+                self.wait = (self.wait * 2).min(REGAIN_MAX);
+            }
+            return;
+        }
+        if let Some(at) = self.trial {
+            if now.duration_since(at) < REGAIN_SETTLE {
+                return;
+            }
+            self.trial = None;
+            self.wait = REGAIN_AFTER;
+        }
+        let wanted = p.wanted.load(Ordering::Relaxed);
+        let target = p.target.load(Ordering::Relaxed);
+        if wanted == 0
+            || target >= wanted
+            || running < target
+            || now.duration_since(self.changed) < self.wait
+            || job.limiters.iter().any(|l| l.limited())
+            || p.total().unwrap_or(0).saturating_sub(p.downloaded()) < REGAIN_MIN_LEFT
+        {
+            return;
+        }
+        if p.target
+            .compare_exchange(target, target + 1, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+        {
+            self.trial = Some(now);
+            self.changed = now;
+        }
+    }
+}
+
 struct Grower {
     at: Instant,
     from: u64,
@@ -893,6 +985,7 @@ async fn run_segmented(job: Arc<Job>, total: u64) -> Result<bool> {
     let mut last_error: Option<anyhow::Error> = None;
     let mut tick = tokio::time::interval(Duration::from_millis(200));
     let mut grower = Grower::new(job.progress.received.load(Ordering::Relaxed));
+    let mut regain = Regain::new();
 
     loop {
         let target = job.progress.target.load(Ordering::Relaxed).max(1);
@@ -914,6 +1007,7 @@ async fn run_segmented(job: Arc<Job>, total: u64) -> Result<bool> {
         }
         job.progress.connections.store(running, Ordering::Relaxed);
         grower.tick(&job, running, gave_up);
+        regain.tick(&job, running);
 
         if set.is_empty() {
             if job.progress.is_complete() {
@@ -1078,14 +1172,19 @@ async fn fetch_segment(
         Some((base, size)) => (base, Some(size)),
         None => (0, job.progress.total()),
     };
+    // An open-ended range lets the connection continue into the next free segment (`extend`).
+    // A window or a per-request cap keeps the closed range the server or the caller asked for.
+    let open_ended = job.window.is_none() && job.max_request.is_none();
+    let range = if open_ended {
+        format!("bytes={}-", base + start)
+    } else {
+        format!("bytes={}-{}", base + start, base + request_end - 1)
+    };
     let mut request = job
         .client
         .get(&job.url)
         .headers(job.headers.clone())
-        .header(
-            RANGE,
-            format!("bytes={}-{}", base + start, base + request_end - 1),
-        );
+        .header(RANGE, range);
     if let Some(v) = &job.if_range {
         request = request.header(IF_RANGE, v.as_str());
     }
@@ -1162,30 +1261,42 @@ async fn fetch_segment(
             };
             let chunk = chunk.context("connection interrupted")?;
             job.throttle(chunk.len()).await;
-            let (take, chunk_offset, reached_end) = {
-                let mut segs = job.progress.segs.lock();
-                let seg = &mut segs[idx];
-                let take = (chunk.len() as u64).min(seg.end.saturating_sub(seg.pos)) as usize;
-                let offset = seg.pos;
-                seg.pos += take as u64;
-                (take, offset, seg.pos >= seg.end)
-            };
-            let appended_at = writer.buf.len();
-            writer.buf.extend_from_slice(&chunk[..take]);
-            if let Some(t) = &job.transform {
-                t.apply(&mut writer.buf[appended_at..], chunk_offset);
-            }
-            others = job
-                .progress
-                .received
-                .fetch_add(take as u64, Ordering::Relaxed)
-                + take as u64;
-            quiet_since = Instant::now();
-            if writer.buf.len() >= FLUSH_AT || reached_end {
+            let mut rest: &[u8] = &chunk;
+            loop {
+                let (take, chunk_offset, reached_end) = {
+                    let mut segs = job.progress.segs.lock();
+                    let seg = &mut segs[idx];
+                    let take = (rest.len() as u64).min(seg.end.saturating_sub(seg.pos)) as usize;
+                    let offset = seg.pos;
+                    seg.pos += take as u64;
+                    (take, offset, seg.pos >= seg.end)
+                };
+                let appended_at = writer.buf.len();
+                writer.buf.extend_from_slice(&rest[..take]);
+                if let Some(t) = &job.transform {
+                    t.apply(&mut writer.buf[appended_at..], chunk_offset);
+                }
+                others = job
+                    .progress
+                    .received
+                    .fetch_add(take as u64, Ordering::Relaxed)
+                    + take as u64;
+                rest = &rest[take..];
+                if !reached_end {
+                    break;
+                }
+                if open_ended && job.progress.extend(idx) {
+                    if rest.is_empty() {
+                        break;
+                    }
+                    continue;
+                }
                 writer.flush().map_err(DiskError)?;
-            }
-            if reached_end {
                 return Ok(SegEnd::Done);
+            }
+            quiet_since = Instant::now();
+            if writer.buf.len() >= FLUSH_AT {
+                writer.flush().map_err(DiskError)?;
             }
             if job.progress.should_retire() {
                 return Ok(SegEnd::Retired);
@@ -1588,6 +1699,69 @@ pub(crate) mod tests {
         assert!(!p.lagging(0));
         assert!(p.lagging(3));
         assert!(!p.lagging(3), "measured again after the reconnect");
+    }
+
+    #[test]
+    fn a_finished_connection_carries_on_into_the_untouched_next_segment() {
+        const M: u64 = 1024 * 1024;
+        let p = Progress::new(Some(64 * M), &[], 4);
+        p.init_segments(64 * M);
+        let first = p.claim(None).unwrap();
+        p.segs.lock()[first].pos = 16 * M;
+        assert!(p.extend(first), "segment 2 is free and untouched");
+        {
+            let segs = p.segs.lock();
+            assert_eq!(segs[first].end, 32 * M);
+            assert_eq!(segs[1].end, segs[1].start, "the taken segment is empty, not counted twice");
+            let covered: u64 = segs.iter().map(|s| s.end - s.start).sum();
+            assert_eq!(covered, 64 * M);
+        }
+        let third = p.claim(None).unwrap();
+        assert_eq!(p.segs.lock()[third].start, 32 * M);
+        p.segs.lock()[first].pos = 32 * M;
+        assert!(!p.extend(first), "the next segment has its own connection");
+
+        // A segment that already holds data (from a resumed download) is never streamed over.
+        let q = Progress::new(Some(64 * M), &[], 4);
+        q.init_segments(64 * M);
+        let a = q.claim(None).unwrap();
+        {
+            let mut segs = q.segs.lock();
+            segs[a].pos = 16 * M;
+            segs[1].pos = 17 * M;
+            segs[1].written = 17 * M;
+        }
+        assert!(!q.extend(a));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn one_connection_streams_through_free_segments_with_one_request() {
+        let data: Vec<u8> = (0..8 * 1024 * 1024u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 11) as u8)
+            .collect();
+        let expected = {
+            use sha2::Digest;
+            hex::encode(sha2::Sha256::digest(&data))
+        };
+        let total = data.len() as u64;
+        let url = range_server(Arc::new(data), "\"v1\"").await;
+        let dir = std::env::temp_dir().join(format!("mdm-engine-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let part = dir.join("file.bin.part");
+        let quarter = total / 4;
+        let saved: Vec<SegmentState> = (0..4)
+            .map(|i| SegmentState { start: i * quarter, end: (i + 1) * quarter, pos: i * quarter })
+            .collect();
+        let mut job = Arc::try_unwrap(local_job(&url, part.clone(), total, Some("\"v1\"".into()))).ok().unwrap();
+        job.progress = Progress::new(Some(total), &saved, 1);
+        let job = Arc::new(job);
+        assert!(run(job.clone()).await.unwrap());
+        assert_eq!(sha256(&part), expected);
+        let segs = job.progress.segments();
+        let used: Vec<_> = segs.iter().filter(|s| s.end > s.start).collect();
+        assert_eq!(used.len(), 1, "one connection read the whole file in one response: {segs:?}");
+        assert_eq!((used[0].start, used[0].end), (0, total));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

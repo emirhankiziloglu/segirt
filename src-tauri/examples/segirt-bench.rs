@@ -1,6 +1,6 @@
 //! Measures one download with the Segirt engine and prints a JSON line.
 //!
-//! segirt-bench <url> <out-file> [--threads N] [--no-grow] [--no-fast-start] [--prewarm]
+//! segirt-bench <url> <out-file> [--threads N] [--no-grow] [--no-fast-start] [--prewarm] [--closed-ranges]
 //!              [--stop-after BYTES] [--state STATE.json] [--state-every-ms N] [--resume]
 //!
 //! --state names the file that holds the saved segments, validator and size;
@@ -23,6 +23,7 @@ fn main() -> anyhow::Result<()> {
         resume: None,
         state_file: None,
         prewarm: false,
+        closed_ranges: false,
     };
     let mut state: Option<PathBuf> = None;
     let mut every = Duration::from_secs(3600);
@@ -33,6 +34,7 @@ fn main() -> anyhow::Result<()> {
             "--no-grow" => opts.grow = false,
             "--no-fast-start" => opts.fast_start = false,
             "--prewarm" => opts.prewarm = true,
+            "--closed-ranges" => opts.closed_ranges = true,
             "--stop-after" => opts.stop_after = args.next().unwrap().parse()?,
             "--state" => state = Some(PathBuf::from(args.next().unwrap())),
             "--state-every-ms" => every = Duration::from_millis(args.next().unwrap().parse()?),

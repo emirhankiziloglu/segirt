@@ -1,0 +1,55 @@
+{
+  "when": "2026-12-06T18:01:53.768Z",
+  "sizeMib": 128,
+  "rows": [
+    {
+      "case": "Segirt: paused at 50 %, resumed",
+      "served_first_mib": 64.50000095367432,
+      "served_second_mib": 64.43750095367432,
+      "redownloaded_mib": 0.9375019073486328,
+      "resume_requests": 9,
+      "restarted": false,
+      "sha256_ok": true,
+      "exit": 0
+    },
+    {
+      "case": "Segirt: remote file changed (ETag v1 -> v2) before resume",
+      "served_first_mib": 64.50000095367432,
+      "served_second_mib": 128.43750095367432,
+      "redownloaded_mib": 64.93750190734863,
+      "resume_requests": 9,
+      "restarted": true,
+      "sha256_ok": true,
+      "exit": 0
+    },
+    {
+      "case": "Segirt: process killed mid-way, state saved every 5 s (old cadence)",
+      "served_first_mib": 71.50000095367432,
+      "served_second_mib": 0,
+      "redownloaded_mib": -56.499999046325684,
+      "resume_requests": 0,
+      "restarted": null,
+      "sha256_ok": false,
+      "exit": 1
+    },
+    {
+      "case": "Segirt: process killed mid-way, state saved every 1 s (new cadence)",
+      "served_first_mib": 71.50000095367432,
+      "served_second_mib": 72.43750095367432,
+      "redownloaded_mib": 15.937501907348633,
+      "resume_requests": 9,
+      "restarted": false,
+      "sha256_ok": true,
+      "exit": 0
+    },
+    {
+      "case": "aria2: killed mid-way, resumed with -c",
+      "served_first_mib": 65.4375,
+      "served_second_mib": 128.0625,
+      "redownloaded_mib": 65.5,
+      "resume_requests": 8,
+      "sha256_ok": true,
+      "exit": 0
+    }
+  ]
+}

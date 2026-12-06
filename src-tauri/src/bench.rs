@@ -43,6 +43,8 @@ pub struct BenchOptions {
     /// Write the state to this file periodically, like the manager persisting
     /// downloads.json, so a killed process can be resumed.
     pub state_file: Option<(PathBuf, Duration)>,
+    /// Ask for closed ranges only (`bytes=a-b`), the engine before segment takeover; for A/B runs.
+    pub closed_ranges: bool,
     /// Probe once before the timer starts, as the add window does, so the
     /// timed run can reuse that answer.
     pub prewarm: bool,
@@ -146,7 +148,8 @@ pub async fn download(opts: BenchOptions) -> Result<BenchReport> {
         retries: settings.retries,
         transform: None,
         if_range: probe.validator.clone(),
-        max_request: None,
+        // A request cap no transfer reaches keeps the old closed ranges without limiting anything.
+        max_request: opts.closed_ranges.then_some(u64::MAX / 4),
         window: None,
     });
 
