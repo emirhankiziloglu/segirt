@@ -58,6 +58,7 @@ import {
   X
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { ROW_DRAG_OVER, ROW_DROP } from './rowDrag';
 import type { CustomCategory, Download, Kind, Settings, SidebarGroup } from '../types';
 import { CATEGORIES, inView, type Page, type View } from '../lib/model';
 import { api } from '../lib/api';
@@ -549,6 +550,24 @@ export function Sidebar({
     toast('success', t('{count} moved to {name}', { count: ids.length, name }));
   };
 
+  // Rows dragged with the pointer from the download table (see DownloadTable onPointerDown).
+  const dropRef = useRef(dropDownloads);
+  dropRef.current = dropDownloads;
+  useEffect(() => {
+    const over = (e: Event) => setCatDrop((e as CustomEvent<string | null>).detail);
+    const drop = (e: Event) => {
+      const { ids, key } = (e as CustomEvent<{ ids: string[]; key: string }>).detail;
+      setCatDrop(null);
+      if (ids.length) void dropRef.current(ids, key);
+    };
+    window.addEventListener(ROW_DRAG_OVER, over);
+    window.addEventListener(ROW_DROP, drop);
+    return () => {
+      window.removeEventListener(ROW_DRAG_OVER, over);
+      window.removeEventListener(ROW_DROP, drop);
+    };
+  }, []);
+
   const rowDragOver = (e: DragEvent, row: Row, gid: string, horizontal: boolean) => {
     if (e.dataTransfer.types.includes(DRAG_MIME)) {
       if (row.dropKey) {
@@ -660,6 +679,7 @@ export function Sidebar({
       <Box
         key={row.id}
         data-item={row.id}
+        data-drop-key={row.dropKey ?? undefined}
         draggable={draggable}
         onDragStart={(e: DragEvent) => {
           e.dataTransfer.setData(ITEM_MIME, row.id);

@@ -10,7 +10,7 @@ import { EmptyState, IconBox } from '../common';
 import { Flex } from '../Flex';
 import { PageCard, SpinIcon } from './rss/ui';
 import { SitesPanel } from './search/SitesPanel';
-import { WatchDialog, useWatch } from './search/Watch';
+import { watchTorrent } from '../details/lib';
 
 type Sort = 'seeders' | 'size' | 'name' | 'date';
 
@@ -102,7 +102,6 @@ export function SearchPage() {
   const [filter, setFilter] = useState('');
   const [siteFilter, setSiteFilter] = useState('');
 
-  const watch = useWatch();
 
   const siteName = useMemo(() => Object.fromEntries(sites.map((s) => [s.id, s.name])), [sites]);
   const enabledCount = sites.filter((s) => s.enabled).length;
@@ -168,10 +167,10 @@ export function SearchPage() {
   async function onWatch(r: SearchResult) {
     if (protectedSite.has(r.site)) {
       const file = await sessionTorrent(r);
-      if (file) await watch.start({ torrentFile: file, source: r.download, mode: 'system', title: r.title });
+      if (file) await watchTorrent({ torrentFile: file, source: r.download, mode: 'system', title: r.title });
       return;
     }
-    await watch.start({ source: r.download, mode: 'system', title: r.title });
+    await watchTorrent({ source: r.download, mode: 'system', title: r.title });
   }
 
   async function onDownload(r: SearchResult) {
@@ -323,7 +322,6 @@ export function SearchPage() {
           <Box sx={{ flex: 1, minHeight: 0, overflow: 'auto' }}>{body}</Box>
         </Flex>
       </PageCard>
-      <WatchDialog view={watch.view} onClose={() => watch.stop()} onChoose={watch.choose} />
     </>
   );
 }

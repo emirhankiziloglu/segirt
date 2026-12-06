@@ -1,3 +1,4 @@
+import { ROW_DRAG_OVER, ROW_DROP } from './rowDrag';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   Box,
@@ -391,6 +392,31 @@ function FileBadge({ d, checked }: { d: Download; checked: boolean }) {
 
 /* ---------- drag the finished file out of the window ---------- */
 
+function dragGhost(label: string): HTMLDivElement {
+  const el = document.createElement('div');
+  el.textContent = label;
+  el.setAttribute('aria-hidden', 'true');
+  Object.assign(el.style, {
+    position: 'fixed',
+    left: '0',
+    top: '0',
+    zIndex: '2000',
+    pointerEvents: 'none',
+    maxWidth: '280px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    padding: '6px 10px',
+    borderRadius: '10px',
+    font: '600 12.5px Inter Variable, system-ui, sans-serif',
+    color: 'var(--mui-palette-primary-contrastText)',
+    background: 'var(--mui-palette-primary-main)',
+    boxShadow: '0 8px 24px rgb(16 24 40 / .18)'
+  });
+  document.body.appendChild(el);
+  return el;
+}
+
 const outside = (e: globalThis.PointerEvent) => e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth - 1 || e.clientY >= window.innerHeight - 1;
 
 /* ---------- one row ---------- */
@@ -463,15 +489,27 @@ const Row = memo(function Row({
     if (e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey) return;
     if ((e.target as Element).closest('button, a, input, select, textarea')) return;
     const from = { x: e.clientX, y: e.clientY };
+    const picked = selection.get().checked;
+    const ids = picked.includes(d.id) ? picked : [d.id];
+    let over: string | null = null;
+    let ghost: HTMLDivElement | null = null;
     const move = (ev: globalThis.PointerEvent) => {
       if ((ev.buttons & 1) === 0) return end();
-      if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 6) return;
+      if (!dragged.current && Math.hypot(ev.clientX - from.x, ev.clientY - from.y) < 6) return;
       dragged.current = true;
       window.getSelection()?.removeAllRanges();
-      if (!outside(ev)) return;
-      end();
-      const picked = selection.get().checked;
-      const ids = picked.includes(d.id) ? picked : [d.id];
+      if (!outside(ev)) {
+        // Inside the window: a sidebar category under the pointer is a drop target (as upstream).
+        ghost ??= dragGhost(ids.length > 1 ? t('{count} downloads', { count: ids.length }) : d.name);
+        ghost.style.transform = `translate(${ev.clientX + 14}px, ${ev.clientY + 10}px)`;
+        const key = (document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-drop-key]') as HTMLElement | null)?.dataset.dropKey ?? null;
+        if (key !== over) {
+          over = key;
+          window.dispatchEvent(new CustomEvent(ROW_DRAG_OVER, { detail: key }));
+        }
+        return;
+      }
+      end(false);
       const files = visibleRows().filter((x) => ids.includes(x.id) && x.status === 'completed').map((x) => x.id);
       if (!files.length) return;
       api
@@ -479,14 +517,21 @@ const Row = memo(function Row({
         .then((n) => n === 0 && toast('warning', t('This file cannot be dragged out: it is missing, in quarantine or marked as a threat.')))
         .catch((err) => toast('error', errorText(err)));
     };
-    const end = () => {
+    const end = (drop: boolean | Event = true) => {
       window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      ghost?.remove();
+      ghost = null;
+      if (over) window.dispatchEvent(new CustomEvent(ROW_DRAG_OVER, { detail: null }));
+      if (drop === true && over) window.dispatchEvent(new CustomEvent(ROW_DROP, { detail: { ids, key: over } }));
+      over = null;
     };
+    const up = () => end(true);
+    const cancel = () => end(false);
     window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
   };
 
   const catChoices = sub === 'category' ? categoryChoices(settings) : [];
