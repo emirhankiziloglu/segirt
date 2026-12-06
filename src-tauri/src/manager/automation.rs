@@ -1113,7 +1113,10 @@ impl Manager {
                 let _ = self.app.emit(EVT_POWER, Option::<PowerCountdown>::None);
                 self.toast(
                     "info",
-                    "A new download started, so the power action waits for the queue again",
+                    crate::i18n::text(
+                        &s.language,
+                        "A new download started, so the power action waits for the queue again",
+                    ),
                 );
             }
             PowerStep::Start => {
@@ -1138,7 +1141,11 @@ impl Manager {
                 self.clear_when_done();
                 self.toast(
                     "warning",
-                    format!("The power action was cancelled because {name} failed or was paused"),
+                    crate::i18n::text(
+                        &s.language,
+                        "The power action was cancelled because {name} failed or was paused",
+                    )
+                    .replace("{name}", &name),
                 );
             }
             PowerStep::Fire => {
@@ -1154,7 +1161,11 @@ impl Manager {
                     let log = power_dry_run().then(|| this.paths.data.join("power-dryrun.log"));
                     match system_action(&action, log.as_deref()) {
                         Ok(cmd) if log.is_some() => {
-                            this.toast("info", format!("Simulated power action: {cmd}"))
+                            this.toast(
+                                "info",
+                                crate::i18n::text(&this.settings().language, "Simulated power action: {cmd}")
+                                    .replace("{cmd}", &cmd),
+                            )
                         }
                         Ok(_) => {}
                         Err(e) => this.toast("error", format!("{e:#}")),

@@ -1,0 +1,161 @@
+/*
+ * Development-only stand-in for the Tauri backend, so the UI can be reviewed in a
+ * normal browser (`npm --prefix ui run dev`, then open http://localhost:5173/?mock).
+ * It is never bundled: main.tsx imports it only when import.meta.env.DEV is true
+ * and the page runs outside Tauri.
+ */
+import type { Download, Settings } from '../types';
+
+const now = Date.now();
+const MB = 1024 * 1024;
+
+function dl(p: Partial<Download> & Pick<Download, 'id' | 'name' | 'status' | 'category'>): Download {
+  return {
+    kind: 'http',
+    url: `https://files.example.com/${encodeURIComponent(p.name)}`,
+    dir: 'C:\\Users\\Emir\\Downloads\\Segirt',
+    total: 100 * MB,
+    downloaded: 0,
+    threads: 8,
+    resumable: true,
+    segments: [],
+    createdAt: now - 3600_000,
+    completedAt: null,
+    error: null,
+    referrer: null,
+    speedLimit: 0,
+    queueOrder: 0,
+    queuePos: null,
+    priority: 0,
+    media: null,
+    torrent: null,
+    sha256Expected: null,
+    sha256Actual: null,
+    hashState: 'none',
+    scanState: '',
+    cloudState: '',
+    speed: 0,
+    eta: null,
+    connections: 0,
+    uploadSpeed: 0,
+    peers: 0,
+    seeding: false,
+    phase: null,
+    itemIndex: null,
+    itemCount: null,
+    toolName: null,
+    toolDownloaded: 0,
+    toolTotal: null,
+    ...p
+  } as Download;
+}
+
+const downloads: Download[] = [
+  dl({ id: '1', name: 'ubuntu-24.04.2-desktop-amd64.iso', category: 'archives', status: 'active', total: 6114 * MB, downloaded: 2380 * MB, speed: 18.4 * MB, eta: 205, connections: 8, phase: 'downloading', segments: Array.from({ length: 8 }, (_, i) => ({ start: i * 764 * MB, end: (i + 1) * 764 * MB, pos: i * 764 * MB + (250 + i * 40) * MB })) }),
+  dl({ id: '2', name: 'Yıllık Faaliyet Raporu 2026 - Çalışma Taslağı (Son Sürüm).pdf', category: 'documents', status: 'active', total: 48 * MB, downloaded: 41 * MB, speed: 2.1 * MB, eta: 4, connections: 4, phase: 'downloading' }),
+  dl({ id: '3', name: 'VSCodeUserSetup-x64-1.104.exe', category: 'programs', status: 'queued', queuePos: 1, total: 112 * MB, priority: 1 }),
+  dl({ id: '4', name: 'konferans-kaydi-istanbul.mp4', category: 'video', status: 'queued', queuePos: 2, total: 1450 * MB }),
+  dl({ id: '5', name: 'podcast-bolum-42.mp3', category: 'music', status: 'paused', total: 86 * MB, downloaded: 30 * MB }),
+  dl({ id: '6', name: 'dataset-2026-q3.zip', category: 'archives', status: 'failed', total: 2200 * MB, downloaded: 900 * MB, error: 'Sunucu dosyanın değiştiğini bildirdi (ETag farklı); indirme baştan başlatılmalı' }),
+  dl({ id: '7', name: 'manzara-fotograflari.zip', category: 'archives', status: 'completed', total: 340 * MB, downloaded: 340 * MB, completedAt: now - 600_000 }),
+  dl({ id: '8', name: 'logo-taslak.png', category: 'images', status: 'completed', total: 2.4 * MB, downloaded: 2.4 * MB, completedAt: now - 7200_000 }),
+  dl({ id: '9', name: 'sozlesme.docx', category: 'documents', status: 'completed', total: 0.3 * MB, downloaded: 0.3 * MB, completedAt: now - 86400_000 })
+];
+
+let settings = {
+  language: 'tr',
+  theme: 'system',
+  downloadDir: 'C:\\Users\\Emir\\Downloads\\Segirt',
+  organizeByCategory: true,
+  categoryFolders: {},
+  categoryExtensions: {},
+  customCategories: [],
+  closeToTray: true,
+  startMinimized: false,
+  launchAtStartup: false,
+  notifications: true,
+  downloadNotices: true,
+  soundOnComplete: false,
+  threads: 8,
+  autoConnections: true,
+  fastStartBigFiles: true,
+  replaceSlowConnections: true,
+  retries: 6,
+  speedLimit: 0,
+  siteLimits: [{ host: 'cdn.example.org', maxConnections: 2, speedKb: 0, enabled: true }],
+  maxConcurrent: 4,
+  sequential: false,
+  quickSmallFiles: true,
+  autoRetryMinutes: 0,
+  autoRetryMax: 3,
+  resumeOnStartup: true,
+  schedulerEnabled: false,
+  schedulerStart: '02:00',
+  schedulerStopEnabled: false,
+  schedulerStop: '07:00',
+  schedulerDays: [0, 1, 2, 3, 4, 5, 6],
+  schedulerScope: 'later',
+  whenDone: 'nothing',
+  preventSleep: true,
+  bridgeEnabled: true,
+  bridgePort: 6871,
+  confirmBrowserDownloads: true,
+  bridgeRequirePairing: true,
+  trustedExtensions: ['chrome-extension://afjdfgobmpjmokondhhiekhkpnniidfa'],
+  extensionSetupDone: true,
+  askBeforeStartingPrograms: true,
+  deleteFilesByDefault: false
+} as unknown as Settings;
+
+import trIni from '../../../lang/tr.ini?raw';
+
+/** Same rules as src-tauri/src/i18n.rs: "English=Türkçe", "\=" escapes "=". */
+function parseIni(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^((?:[^=\\]|\\.)+)=(.*)$/.exec(line);
+    if (!m || line.startsWith('[') || line.startsWith(';')) continue;
+    const un = (v: string) => v.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1');
+    out[un(m[1])] = un(m[2]);
+  }
+  return out;
+}
+
+const TR = parseIni(trIni);
+
+const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
+  get_bootstrap: () => ({ settings, downloads, version: '1.1.0', platform: 'windows', arch: 'x86_64', dataDir: '', toolsDir: '' }),
+  get_downloads: () => downloads,
+  get_settings: () => settings,
+  save_settings: (a) => (settings = a.settings as Settings),
+  language_strings: () => TR,
+  bridge_status: () => ({ running: true, port: 6871, error: null }),
+  power_status: () => null,
+  get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false }),
+  take_pending: () => [],
+  browser_list: () => [
+    { id: 'chrome', name: 'Google Chrome', engine: 'chromium', path: '', extensionsPage: 'chrome://extensions' },
+    { id: 'edge', name: 'Microsoft Edge', engine: 'chromium', path: '', extensionsPage: 'edge://extensions' },
+    { id: 'firefox', name: 'Mozilla Firefox', engine: 'firefox', path: '', extensionsPage: 'about:debugging' }
+  ],
+  probe_url: () => ({ kind: 'http', url: '', filename: 'ornek-dosya.zip', total: 734 * MB, resumable: true, service: null, contentType: 'application/zip', sha256: null, sha256Source: null, error: null }),
+  find_duplicate: () => null,
+  add_download: () => 'new'
+};
+
+export async function installMock() {
+  const internals = {
+    invoke: async (cmd: string, args: Record<string, unknown>) => {
+      const h = handlers[cmd];
+      if (h) return structuredClone(h(args ?? {}));
+      if (cmd.startsWith('plugin:event|')) return 0;
+      console.info('[mock] unhandled', cmd, args);
+      return null;
+    },
+    transformCallback: () => 0,
+    unregisterCallback: () => {},
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } }
+  };
+  (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = internals;
+  (window as unknown as Record<string, unknown>).__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+}

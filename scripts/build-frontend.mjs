@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { root } from './lib.mjs';
 
-const frontend = path.join(root, 'frontend');
+const frontend = path.join(root, 'ui');
 const fresh = path.join(frontend, '.build-out');
 const dist = path.join(frontend, 'dist');
 

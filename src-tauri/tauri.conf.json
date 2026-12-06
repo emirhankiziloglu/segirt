@@ -5,10 +5,10 @@
   "version": "1.1.0",
   "identifier": "com.segirt.downloadmanager",
   "build": {
-    "beforeDevCommand": "node scripts/extension-builds.mjs && npm --prefix frontend run dev",
+    "beforeDevCommand": "node scripts/extension-builds.mjs && npm --prefix ui run dev",
     "devUrl": "http://localhost:5173",
     "beforeBuildCommand": "node scripts/extension-builds.mjs && node scripts/build-frontend.mjs",
-    "frontendDist": "../frontend/dist"
+    "frontendDist": "../ui/dist"
   },
   "app": {
     "windows": [
@@ -39,7 +39,7 @@
       "app"
     ],
     "category": "Utility",
-    "shortDescription": "Fast multi-connection, media and torrent download manager",
+    "shortDescription": "Turkish-first download manager for Windows",
     "longDescription": "Segirt is a fast, multi-connection download manager written in Rust with media downloads powered by yt-dlp, a built-in BitTorrent client, browser integration and SHA-256 verification.",
     "publisher": "Segirt",
     "copyright": "Copyright (c) 2026 Segirt contributors and Multron Community. Licensed under GPL-3.0-or-later.",

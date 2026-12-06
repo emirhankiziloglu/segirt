@@ -47,3 +47,8 @@ temp/
 *.sublime-workspace
 *.sublime-project
 *signing-key*
+
+# Segirt
+ui/node_modules/
+ui/dist/
+ui/.build-out/
