@@ -5,6 +5,8 @@
  * and the page runs outside Tauri.
  */
 import type { Download, Settings } from '../types';
+// Real backend defaults (regenerate with the ignored test settings::segirt_defaults::dump_default_settings).
+import defaults from './default-settings.json';
 
 const now = Date.now();
 const MB = 1024 * 1024;
@@ -63,6 +65,7 @@ const downloads: Download[] = [
 ];
 
 let settings = {
+  ...defaults,
   language: 'tr',
   theme: 'system',
   downloadDir: 'C:\\Users\\Emir\\Downloads\\Segirt',
@@ -140,8 +143,13 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   ],
   probe_url: () => ({ kind: 'http', url: '', filename: 'ornek-dosya.zip', total: 734 * MB, resumable: true, service: null, contentType: 'application/zip', sha256: null, sha256Source: null, error: null }),
   find_duplicate: () => null,
-  add_download: () => 'new'
+  add_download: () => 'new',
+  auto_backups: () => ['C:/Users/Emir/AppData/Roaming/com.segirt.downloadmanager/backups', []],
+  disk_space: () => ({ free: 182 * 1024 * MB, total: 953 * 1024 * MB })
 };
+
+// Commands that return a list in the real backend: the mock answers [] instead of null.
+const LISTS = new Set(['captcha_list', 'cloud_history', 'discover_feeds', 'dns_presets', 'dns_test', 'download_history', 'network_adapters', 'notice_list', 'podcast_search', 'public_trackers', 'quarantine_list', 'rss_feeds', 'search_sites', 'tracker_access']);
 
 export async function installMock() {
   const internals = {
@@ -149,6 +157,7 @@ export async function installMock() {
       const h = handlers[cmd];
       if (h) return structuredClone(h(args ?? {}));
       if (cmd.startsWith('plugin:event|')) return 0;
+      if (LISTS.has(cmd)) return [];
       console.info('[mock] unhandled', cmd, args);
       return null;
     },

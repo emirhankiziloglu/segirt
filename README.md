@@ -4,7 +4,7 @@ Windows 11 x64 için Türkçe öncelikli indirme yöneticisi. Tarayıcıdan dosy
 
 Segirt, [Multron Download Manager](https://github.com/Multron-Community/Multron-Download-Manager) projesinin bir fork'udur. Rust indirme motoru ve Tauri masaüstü altyapısı Multron'dan gelir. Arayüz React ve Material UI ile yeniden yazılmıştır. Ayrıntılar: [NOTICE-SEGIRT.md](NOTICE-SEGIRT.md).
 
-> **Durum:** ilk kullanılabilir sürüm (1.1.0 tabanı). Kurucu ve uzantı imzasızdır. Gerçek Windows ve tarayıcı testlerinin durumu [docs/segirt/TEST-REPORT.md](docs/segirt/TEST-REPORT.md) dosyasındadır.
+> **Durum:** ilk kullanılabilir sürüm (1.1.0 tabanı). Kurucu ve uzantı imzasızdır. Gerçek Windows ve tarayıcı testlerinin durumu [docs/segirt/TEST-REPORT.md](docs/segirt/TEST-REPORT.md) dosyasındadır. Multron ile özellik eşitliği [docs/segirt/PARITY.md](docs/segirt/PARITY.md) dosyasındadır.
 
 ## Neler var
 

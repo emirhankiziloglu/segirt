@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Select, Tooltip, Typography } from '@mui/material';
-import { ArrowDown, Plug, Power } from 'lucide-react';
+import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Select, Tooltip, Typography } from '@mui/material';
+import { ArrowDown, ArrowUp, Eye, Lock, Plug, Power, Turtle, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { count, speed } from '../lib/format';
-import { patchSettings, run, useApp } from '../lib/store';
+import { openSettings, patchSettings, run, setCaptchaPanel, useApp } from '../lib/store';
 import type { Settings } from '../types';
 import { Flex } from './Flex';
 
@@ -28,6 +28,10 @@ export function StatusBar() {
   const bridge = useApp((s) => s.bridge);
   const whenDone = useApp((s) => s.settings?.whenDone ?? 'nothing');
   const power = useApp((s) => s.power);
+  const altSpeed = useApp((s) => !!s.settings?.altSpeedEnabled);
+  const tor = useApp((s) => !!s.settings?.torEnabled);
+  const captchas = useApp((s) => s.captchas.length);
+  const captchaPanel = useApp((s) => s.captchaPanel);
 
   return (
     <Flex
@@ -43,6 +47,14 @@ export function StatusBar() {
           {speed(stats?.downloadSpeed ?? 0)}
         </Typography>
       </Flex>
+      {(stats?.uploadSpeed ?? 0) > 0 && (
+        <Flex direction="row" spacing={1.5} alignItems="center" sx={{ color: 'text.secondary' }}>
+          <ArrowUp size={16} />
+          <Typography variant="subtitle2" className="tabular-nums" sx={{ color: 'inherit' }}>
+            {speed(stats?.uploadSpeed ?? 0)}
+          </Typography>
+        </Flex>
+      )}
       <Typography variant="body2" color="text.secondary" className="tabular-nums" noWrap>
         {t('{a} active · {q} queued', { a: count(stats?.active ?? 0), q: count(stats?.queued ?? 0) })}
       </Typography>
@@ -55,6 +67,46 @@ export function StatusBar() {
         </Flex>
       </Tooltip>
       <Box sx={{ flex: 1 }} />
+      {stats?.away && (
+        <Tooltip title={t('Nobody is using the computer, so the speed limits are lifted until you return')}>
+          <Flex direction="row" spacing={1} alignItems="center" sx={{ color: 'success.main' }}>
+            <Zap size={14} />
+            <Typography variant="body2" sx={{ color: 'inherit' }} noWrap>
+              {t('Full speed')}
+            </Typography>
+          </Flex>
+        </Tooltip>
+      )}
+      {tor && (
+        <Tooltip title={t('Downloads go through Tor')}>
+          <ButtonBase onClick={() => openSettings('privacy')} sx={{ gap: 1, px: 1.5, py: 0.5, borderRadius: 999, color: 'secondary.main', fontSize: 13, fontWeight: 600 }}>
+            <Eye size={14} />
+            Tor
+          </ButtonBase>
+        </Tooltip>
+      )}
+      {captchas > 0 && (
+        <Tooltip title={t('Sites that wait for you to solve a CAPTCHA')}>
+          <ButtonBase
+            onClick={() => setCaptchaPanel(!captchaPanel)}
+            sx={(th) => ({ gap: 1, px: 2, py: 0.5, borderRadius: 999, fontSize: 13, fontWeight: 600, color: th.vars.palette.status.pending.fg, bgcolor: th.vars.palette.status.pending.bg })}
+          >
+            <Lock size={13} />
+            {captchas === 1 ? t('1 CAPTCHA waiting') : t('{count} CAPTCHAs waiting', { count: captchas })}
+          </ButtonBase>
+        </Tooltip>
+      )}
+      <Tooltip title={altSpeed ? t('Alternative speed limits are on (click to turn off)') : t('Turn on alternative speed limits')}>
+        <IconButton
+          size="small"
+          aria-label={altSpeed ? t('Alternative speed limits are on (click to turn off)') : t('Turn on alternative speed limits')}
+          aria-pressed={altSpeed}
+          onClick={() => patchSettings({ altSpeedEnabled: !altSpeed })}
+          sx={{ color: altSpeed ? 'warning.main' : 'text.secondary' }}
+        >
+          <Turtle size={17} />
+        </IconButton>
+      </Tooltip>
       <Flex direction="row" spacing={2} alignItems="center">
         <Power size={15} />
         <Typography variant="body2" color="text.secondary" component="label" htmlFor="when-done" noWrap>

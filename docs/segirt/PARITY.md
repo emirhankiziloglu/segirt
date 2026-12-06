@@ -1,0 +1,75 @@
+# Multron ile özellik eşitliği
+
+Tarih: 2026-12-06. Hedef: Segirt'in arayüzü Multron'un arayüzündeki her özelliği en az onun kadar sunsun.
+
+Multron'un Svelte arayüzü (`main:frontend/src`, yaklaşık 12.000 satır) React + Material UI'ya taşındı. Arka uç (Rust motoru, yaklaşık 150 Tauri komutu) zaten ortaktı; eksik olan, bu komutları kullanan ekranlardı. Taşımadan önce Multron'da olup Segirt arayüzünde hiç kullanılmayan **95 komut** ve **180'den fazla ayar** vardı.
+
+## Ne taşındı
+
+| Alan | Multron kaynağı | Segirt dosyası |
+|---|---|---|
+| Ayarlar: 33 bölüm, arama, gruplar | `SettingsView.svelte` (2.875 satır) | `ui/src/components/SettingsView.tsx`, `components/settings/*` |
+| İndirme listesi: çoklu seçim, toplu işlemler, satır menüsü, sürükle-bırak dışarı, etiketler, uyarılar | `DownloadItem`, `DownloadList` | `components/DownloadTable.tsx` |
+| Ayrıntılar paneli: HTTP, medya ve torrent sekmeleri, parçalar, eşler, izleyiciler, olay kaydı | `DetailsPane`, `TorrentTabs` | `components/DetailsDrawer.tsx`, `components/details/*` |
+| Arşiv tarayıcı, oynatma, torrent oluşturma, notlar ve etiketler | `ArchiveBrowser`, `PlaybackDialog`, `CreateTorrentModal`, `NotesPanel` | `components/details/*` |
+| Yeni görev: bağlantı, medya (yt-dlp kalite seçimi), torrent (dosya seçimi), seçenekler | `NewTaskModal` (632 satır) | `components/AddForm.tsx`, `components/add/*` |
+| Toplu ekleme, uzantı kurulum sihirbazı, eşleştirme, kopya uyarısı, CAPTCHA paneli, pencere içi bildirimler | `BatchModal`, `ExtensionSetup`, `Dialogs` | `components/PendingHost.tsx`, `components/add/*` |
+| Sorma, bildirim ve onay pencereleri | `AskApp`, `NoticeApp`, `ConfirmApp` | `ui/src/windows/*` |
+| Bağlantı yakalayıcı | `LinkGrabberView`, `grabber.svelte.ts` | `components/pages/LinkGrabber.tsx`, `pages/grabber/*` |
+| RSS ve podcast, torrent arama, özel izleyiciler | `RssView`, `SearchView` | `components/pages/Rss.tsx`, `Search.tsx` |
+| İstatistik, geçmiş, hız grafiği | `StatsView`, `HistoryView`, `SpeedGraph` | `components/pages/*`, `components/SpeedGraph.tsx` |
+| Yan menü (düzen, gizleme, sağ tık menüsü, özel kategoriler, etiketler), üst çubuk, komut paleti (Ctrl+K) | `Sidebar` (672 satır), `Header`, `CommandPalette` | `components/Sidebar.tsx`, `Toolbar.tsx`, `CommandPalette.tsx` |
+| Görünüm motoru: vurgu rengi, arka plan resmi, köşeler, animasyon, Windows pencere malzemesi | `lib/theme.ts`, `wallpaper.ts` | `ui/src/appearance.ts`, `main.tsx` |
+| Genel davranışlar: bitiş ve hata sesi, indirme başına olay kaydı, hız örnekleri, CAPTCHA uyarısı, disk alanı | `store.svelte.ts` | `ui/src/lib/store.ts` |
+| Durum çubuğu: kaplumbağa (alternatif hız), "Tam hız", Tor, bekleyen CAPTCHA | `StatusBar` | `components/StatusBar.tsx` |
+
+## Bilerek alınmayanlar
+
+- **Multron Cloud taraması, karantina ve tarama geçmişi:** servis Segirt için yok (`cloudscan::SERVICE_AVAILABLE=false`).
+- **Uygulamanın kendini güncellemesi:** Segirt'in imzalı bir sürüm kanalı yok (`SELF_UPDATE=false`). yt-dlp, FFmpeg ve Deno güncellemeleri duruyor.
+- **Mozilla mağazası ve XPI kurulumu:** uzantı henüz imzalı değil.
+- **Türkçe ve İngilizce dışındaki diller.**
+
+## Segirt'in Multron'dan farklı kararları
+
+- Güç işlemi zorla kapatma yapmıyor; 60 saniyelik iptal edilebilir geri sayım var.
+- Pencere şeffaflığı varsayılan olarak kapalı. Multron'da açıktı; Segirt'in tasarlanan görünümü opak.
+- Kategori klasörleri varsayılan olarak açık.
+- Bir ekran hata verirse yalnızca o ekran bir hata mesajı gösterir. Bütün pencere boşalmaz: `components/ErrorBoundary.tsx`.
+- Arayüz durumu tek bir önbellekli seçici üzerinden okunuyor (`lib/useSelector.ts`). Bu, taşıma sırasında bulunan sonsuz döngü hatasını kalıcı olarak önlüyor.
+
+## Doğrulama
+
+| Kontrol | Sonuç | Tür |
+|---|---|---|
+| TypeScript tip kontrolü (`npm --prefix ui run check`) | Hatasız | — |
+| Türkçe çeviri kontrolü (`scripts/ui-i18n-check.mjs`) | 1.501 metnin hepsinin karşılığı var | — |
+| Arayüz derlemesi | Hatasız | — |
+| Tüm sayfalar (indirmeler, görünümler, bağlantı yakalayıcı, RSS, torrent arama, istatistik, geçmiş, torrent oluşturma) | Konsol hatası olmadan açıldı | Kontrollü: tarayıcıda, sahte arka uç ve gerçek varsayılan ayarlarla |
+| 33 ayar bölümünün tamamı | Hepsi açıldı, hiçbiri yer tutucu değil, hata sınırına düşen yok | Aynı |
+| Rust testleri | Bkz. TEST-REPORT.md | Kontrollü |
+
+Kontrol sırasında bulunup düzeltilen hatalar:
+1. **Sonsuz döngü.** Liste ya da nesne üreten seçiciler, React'te pencereyi tamamen boşaltan bir döngüye yol açıyordu. Seçici önbelleği ile düzeltildi.
+2. **Tek ekran bütün uygulamayı düşürüyordu.** Bir ekrandaki `null` veri tüm pencereyi boşaltıyordu. Hata sınırı eklendi.
+3. **Multron'un genel davranışları eksikti.** Bitiş sesi, pencere içi bildirimler, olay kaydı ve CAPTCHA uyarısı ilk React arayüzünde yoktu. Uygulama durumuna eklendi.
+
+**Henüz doğrulanmayanlar:** yeni ekranlar gerçek uygulamada, gerçek arka uçla tek tek tıklanarak denenmedi (ekran kontrolü izni yok). Sahte arka uç bazı komutlara `null` döndüğü için bazı veri akışları yalnızca kod okumasıyla kontrol edildi. Gerçek tarayıcı uzantı testi kullanıcıyı bekliyor.
+
+## Bilinen eksikler ve sonraki adımlar
+
+- **Satırdan kategoriye sürükleme:** indirme satırını yan menüdeki bir kategoriye sürükleyerek taşıma bağlanmadı. Satırlar şu an Windows'a dosya olarak sürükleniyor; yan menü bırakma hedefi hazır.
+- **İki oynatma penceresi:** oynatma penceresinin iki kopyası var. İndirme listesi genel `PlaybackDialog`'u, torrent arama sayfası kendi `Watch` penceresini kullanıyor. Tek pencereye indirilmeli.
+- **Görsel efekt anahtarları:** görünümdeki "efektler" anahtarlarının çoğu (arka plan ışığı, kart hareketi ve benzerleri) kaydediliyor, ama Segirt arayüzünde karşılık gelen bir animasyon yok. Yalnızca "açılış animasyonları" ve hareketi kapatma etkili. Bilinçli olarak sade bırakıldı.
+- **Anında kaydedilen torrent ayarları:** torrent ayarları her değişiklikte hemen kaydediliyor. Multron'da "Kaydet" düğmesi vardı. Motorun port gibi değişikliklerde yeniden başlaması hızlı, ama gerçek uygulamada denenmeli.
+- **Kurulum sihirbazı düğmesi:** Ayarlar → Tarayıcı'da Multron'daki "Kurulum sihirbazını aç" düğmesi yok. İlk açılıştaki sihirbaz ve tarayıcı başına kurulum düğmeleri var.
+
+## Multron'un ötesine geçecek özellik adayları
+
+1. **İstek sınırlayan sunucular:** bu sunucular için motor iyileştirmesi; bitişik aralığı devralma. Ölçülen en büyük zayıflık bu (PERFORMANCE.md, bölüm 4).
+2. **Sunucudan öğrenme:** 429 dönen sunucu için bağlantı sınırını otomatik öğrenip kalıcı kural oluşturma.
+3. **Adlı kuyruklar:** her biri kendi zamanlamasına sahip birden çok kuyruk (IDM'deki gibi).
+4. **Site tarayıcı:** bir siteyi derinlemesine tarayıp dosyaları türe göre süzme.
+5. **Kotalı bağlantı modu:** günlük veya aylık veri sınırı, Windows'ta ölçülü bağlantıyı algılama.
+6. **Bulut paylaşım bağlantıları:** Google Drive, OneDrive, Dropbox ve Mega bağlantılarını doğrudan indirme.
+7. **Otomatik doğrulama:** indirmenin yanındaki `.sha256` veya `.md5` dosyasıyla kendiliğinden doğrulama.

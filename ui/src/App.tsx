@@ -9,24 +9,24 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
-  IconButton,
-  InputAdornment,
-  ListItemText,
-  Menu,
-  MenuItem,
   Skeleton,
   Snackbar,
-  TextField,
-  Tooltip,
   Typography
 } from '@mui/material';
-import { Download as DownloadIcon, MoreHorizontal, Pause, Play, Plus, Search, SearchX, Trash2 } from 'lucide-react';
+import { Download as DownloadIcon, Plus, SearchX } from 'lucide-react';
 import type { AddRequest, Download } from './types';
 import { api } from './lib/api';
 import { t } from './lib/i18n';
-import { CATEGORIES, PROGRAM_FILE, inView, type View } from './lib/model';
+import type { View } from './lib/model';
 import { closeAdd, dismissToast, goTo, initMain, openAdd as openAddDialog, openSettings, run, selectDownload, useApp } from './lib/store';
-import { Sidebar } from './components/Sidebar';
+import { Sidebar, matchesView, viewTitle } from './components/Sidebar';
+import { Toolbar } from './components/Toolbar';
+import { CommandPalette } from './components/CommandPalette';
+import { CategoryDialog } from './components/CategoryDialog';
+import { CreateTorrentDialog } from './components/details/CreateTorrentDialog';
+import { DownloadDialogs } from './components/details/DownloadDialogs';
+import { CaptchaPanel, NoticeStack } from './components/add/Overlays';
+import { matchesTag, tagFilter } from './components/details/lib';
 import { DownloadTable, type RowActions } from './components/DownloadTable';
 import { DetailsDrawer } from './components/DetailsDrawer';
 import { StatusBar } from './components/StatusBar';
@@ -38,19 +38,9 @@ import { SearchPage } from './components/pages/Search';
 import { StatsPage } from './components/pages/Stats';
 import { HistoryPage } from './components/pages/History';
 import { EmptyState } from './components/common';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { shadow } from './theme';
 import { Flex } from './components/Flex';
-
-const VIEW_TITLES: Record<string, string> = {
-  all: 'All downloads',
-  running: 'In progress',
-  completed: 'Completed',
-  stopped: 'Paused or failed'
-};
-
-function viewTitle(v: View): string {
-  return t(VIEW_TITLES[v] ?? CATEGORIES.find((c) => c.key === v)?.label ?? 'All downloads');
-}
 
 function Toasts() {
   const toasts = useApp((s) => s.toasts);
@@ -77,22 +67,15 @@ function Toasts() {
   );
 }
 
-function RemoveDialog({ d, onClose }: { d: Download | null; onClose: () => void }) {
-  const deleteDefault = useApp((s) => !!s.settings?.deleteFilesByDefault);
-  const [withFile, setWithFile] = useState(deleteDefault);
-  useEffect(() => setWithFile(deleteDefault && d?.status !== 'completed'), [d?.id, deleteDefault, d?.status]);
-  if (!d) return null;
+function ClearAllDialog({ items, onClose }: { items: Download[] | null; onClose: () => void }) {
+  const [withFiles, setWithFiles] = useState(false);
+  useEffect(() => setWithFiles(false), [items]);
+  if (!items) return null;
   return (
-    <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="remove-title">
-      <DialogTitle id="remove-title">{t('Remove the download?')}</DialogTitle>
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="clear-all-title">
+      <DialogTitle id="clear-all-title">{t('Remove all {count} downloads from the list?', { count: items.length })}</DialogTitle>
       <DialogContent>
-        <Typography variant="body1" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
-          {d.name}
-        </Typography>
-        <FormControlLabel
-          control={<Checkbox checked={withFile} onChange={(e) => setWithFile(e.target.checked)} />}
-          label={d.status === 'completed' ? t('Also delete the file from the disk') : t('Also delete the partly downloaded file')}
-        />
+        <FormControlLabel control={<Checkbox checked={withFiles} onChange={(e) => setWithFiles(e.target.checked)} />} label={t('Also delete the files from the disk')} />
       </DialogContent>
       <DialogActions>
         <Button autoFocus onClick={onClose}>
@@ -100,43 +83,13 @@ function RemoveDialog({ d, onClose }: { d: Download | null; onClose: () => void 
         </Button>
         <Button
           variant="contained"
-          color={withFile ? 'error' : 'primary'}
+          color={withFiles ? 'error' : 'primary'}
           onClick={() => {
-            run(() => api.remove(d.id, withFile), withFile ? t('Removed and deleted') : t('Removed from the list'));
+            run(() => api.removeMany(items.map((d) => d.id), withFiles), t('Removed from the list'));
             onClose();
           }}
         >
-          {withFile ? t('Remove and delete') : t('Remove')}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-function ConfirmOpenDialog({ d, onClose }: { d: Download | null; onClose: () => void }) {
-  if (!d) return null;
-  return (
-    <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="open-title">
-      <DialogTitle id="open-title">{t('Run this program?')}</DialogTitle>
-      <DialogContent>
-        <Typography variant="body1" sx={{ mb: 2, overflowWrap: 'anywhere' }}>
-          {d.name}
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          {t('Programs from the internet can harm your computer. Only run it if you trust where it came from.')}
-        </Typography>
-      </DialogContent>
-      <DialogActions>
-        <Button autoFocus variant="contained" onClick={onClose}>
-          {t('Cancel')}
-        </Button>
-        <Button
-          onClick={() => {
-            run(() => api.openFile(d.id, true));
-            onClose();
-          }}
-        >
-          {t('Run')}
+          {withFiles ? t('Remove and delete') : t('Remove')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -148,21 +101,22 @@ export function App() {
   const bootError = useApp((s) => s.error);
   const downloads = useApp((s) => s.downloads);
   const selectId = useApp((s) => s.selectId);
-  const askPrograms = useApp((s) => s.settings?.askBeforeStartingPrograms !== false);
+  const settings = useApp((s) => s.settings);
+  const tag = tagFilter.use((s) => s.tag);
   useApp((s) => s.langRev);
 
-  const [view, setView] = useState<View>('all');
+  const [view, setView] = useState<string>('all');
+  const [clearAll, setClearAll] = useState<Download[] | null>(null);
+  const [categoryEdit, setCategoryEdit] = useState<number | null | undefined>(undefined);
+  const [createTorrent, setCreateTorrent] = useState(false);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<Download | null>(null);
-  const [confirmOpen, setConfirmOpen] = useState<Download | null>(null);
   const page = useApp((s) => s.page);
   const section = useApp((s) => s.settingsSection);
   const addOpen = useApp((s) => s.addOpen);
   const addRequest = useApp((s) => s.addRequest);
   const settingsOpen = page === 'settings';
-  const [bulkMenu, setBulkMenu] = useState<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -215,7 +169,7 @@ export function App() {
 
   const items = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    const list = downloads.filter((d) => inView(d, view) && (!q || d.name.toLocaleLowerCase().includes(q) || d.url.toLocaleLowerCase().includes(q)));
+    const list = downloads.filter((d) => matchesView(d, view as View, settings) && matchesTag(d, tag) && (!q || d.name.toLocaleLowerCase().includes(q) || d.url.toLocaleLowerCase().includes(q)));
     const rank = (d: Download) => (d.status === 'active' ? 0 : d.status === 'queued' ? 1 : d.status === 'paused' ? 2 : d.status === 'failed' ? 3 : 4);
     return list.sort((a, b) => {
       const r = rank(a) - rank(b);
@@ -223,47 +177,24 @@ export function App() {
       if (a.status === 'queued' && b.status === 'queued') return (a.queuePos ?? 0) - (b.queuePos ?? 0);
       return (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt);
     });
-  }, [downloads, view, query]);
+  }, [downloads, view, query, settings, tag]);
 
-  const openFile = useCallback(
-    (d: Download) => {
-      if (askPrograms && PROGRAM_FILE.test(d.name)) {
-        setConfirmOpen(d);
-        return;
-      }
-      api.openFile(d.id).catch((e) => {
-        const s = String(e);
-        if (/confirm_start|blocked_threat/.test(s)) setConfirmOpen(d);
-        else run(() => Promise.reject(e));
-      });
-    },
-    [askPrograms]
-  );
-
-  const actions: RowActions = useMemo(
-    () => ({
-      onDetails: (d) => setDetailsId(d.id),
-      onRemove: (d) => setRemoving(d),
-      onOpen: openFile
-    }),
-    [openFile]
-  );
+  const actions: RowActions = useMemo(() => ({ onDetails: (d) => setDetailsId(d.id) }), []);
 
   const details = detailsId ? downloads.find((d) => d.id === detailsId) ?? null : null;
-  const hasRunning = downloads.some((d) => d.status === 'active' || d.status === 'queued');
-  const hasStopped = downloads.some((d) => d.status === 'paused' || d.status === 'failed');
-  const hasCompleted = downloads.some((d) => d.status === 'completed');
 
   return (
     <Box sx={(t) => ({ display: 'flex', height: '100vh', bgcolor: t.vars.palette.background.frame })}>
       <Sidebar
-        view={view}
+        view={view as View}
         page={page}
         onView={(v) => {
           setView(v);
           goTo('downloads');
         }}
         onAdd={() => openAdd(null)}
+        onCreateTorrent={() => setCreateTorrent(true)}
+        onEditCategory={(i) => setCategoryEdit(i)}
       />
       <Box
         component="main"
@@ -289,61 +220,24 @@ export function App() {
               </Typography>
             </Flex>
             <Box sx={{ flex: 1, minHeight: 0 }}>
-              <SettingsView section={section} onSection={(id) => openSettings(id)} />
+              <ErrorBoundary resetKey={section}>
+                <SettingsView section={section} onSection={(id) => openSettings(id)} />
+              </ErrorBoundary>
             </Box>
           </>
         ) : page !== 'downloads' ? (
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <ErrorBoundary resetKey={page}>
             {page === 'grabber' && <LinkGrabberPage />}
             {page === 'rss' && <RssPage />}
             {page === 'search' && <SearchPage />}
             {page === 'stats' && <StatsPage />}
             {page === 'history' && <HistoryPage />}
+            </ErrorBoundary>
           </Box>
         ) : (
           <>
-            <Flex direction="row" alignItems="center" spacing={3} sx={{ px: 6, pt: 5, pb: 4, flexWrap: 'wrap', rowGap: 3 }}>
-              <Box sx={{ flex: 1, minWidth: 200 }}>
-                <Typography variant="h4" component="h1">
-                  {viewTitle(view)}
-                </Typography>
-              </Box>
-              <TextField
-                inputRef={searchRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('Search downloads…')}
-                aria-label={t('Search downloads…')}
-                sx={{ width: 280 }}
-                slotProps={{
-                  input: {
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <Search size={16} />
-                      </InputAdornment>
-                    )
-                  }
-                }}
-                onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-              />
-              <Button variant="outlined" startIcon={<Pause size={16} />} disabled={!hasRunning} onClick={() => run(() => api.pauseAll())}>
-                {t('Pause all')}
-              </Button>
-              <Button variant="outlined" startIcon={<Play size={16} />} disabled={!hasStopped} onClick={() => run(() => api.resumeAll())}>
-                {t('Resume all')}
-              </Button>
-              <Tooltip title={t('More actions')}>
-                <IconButton aria-label={t('More actions')} onClick={(e) => setBulkMenu(e.currentTarget)}>
-                  <MoreHorizontal size={18} />
-                </IconButton>
-              </Tooltip>
-              <Menu anchorEl={bulkMenu} open={!!bulkMenu} onClose={() => setBulkMenu(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
-                <MenuItem disabled={!hasCompleted} onClick={() => (setBulkMenu(null), run(() => api.clearFinished(), t('Completed downloads were cleared from the list')))}>
-                  <Trash2 size={16} />
-                  <ListItemText>{t('Clear completed from the list')}</ListItemText>
-                </MenuItem>
-              </Menu>
-            </Flex>
+            <Toolbar title={viewTitle(view as View)} query={query} onQuery={setQuery} searchRef={searchRef} onCreateTorrent={() => setCreateTorrent(true)} onClearAll={(all) => setClearAll(all)} />
 
             <Box sx={{ flex: 1, minHeight: 0, mx: 6, mb: 4 }}>
               <Box
@@ -389,11 +283,23 @@ export function App() {
         <StatusBar />
       </Box>
 
-      <DetailsDrawer d={details} onClose={() => setDetailsId(null)} onRemove={setRemoving} onOpen={openFile} />
-      <RemoveDialog d={removing} onClose={() => setRemoving(null)} />
-      <ConfirmOpenDialog d={confirmOpen} onClose={() => setConfirmOpen(null)} />
+      <DetailsDrawer d={details} onClose={() => setDetailsId(null)} />
+      <DownloadDialogs />
+      <NoticeStack />
+      <CaptchaPanel />
+      <ClearAllDialog items={clearAll} onClose={() => setClearAll(null)} />
+      <CreateTorrentDialog open={createTorrent} onClose={() => setCreateTorrent(false)} />
+      {categoryEdit !== undefined && <CategoryDialog open index={categoryEdit} onClose={() => setCategoryEdit(undefined)} />}
+      <CommandPalette
+        onResetView={() => {
+          setView('all');
+          setQuery('');
+        }}
+        onCreateTorrent={() => setCreateTorrent(true)}
+        onNewCategory={() => setCategoryEdit(null)}
+      />
       <AddDialog request={addRequest} open={addOpen} onClose={closeAdd} />
-      <PendingHost onAddRequest={openAdd} onSetupBrowser={() => openSettings('browser')} />
+      <PendingHost onAddRequest={openAdd} />
       <Toasts />
     </Box>
   );

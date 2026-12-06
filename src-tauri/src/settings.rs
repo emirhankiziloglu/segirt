@@ -303,7 +303,7 @@ impl Default for Settings {
             shred_downloads: false,
             shred_passes: 0,
             clipboard_monitor: false,
-            transparency: true,
+            transparency: false,
             backdrop_material: "auto".into(),
             transparency_level: 1,
             download_dir: String::new(),
@@ -1779,9 +1779,20 @@ mod segirt_defaults {
     use super::*;
 
     #[test]
+    /// Writes the default settings as JSON for the UI dev mock:
+    /// `SEGIRT_DUMP_DEFAULTS=../ui/src/dev/default-settings.json cargo test dump_default_settings -- --ignored`
+    #[test]
+    #[ignore]
+    fn dump_default_settings() {
+        let path = std::env::var("SEGIRT_DUMP_DEFAULTS").expect("SEGIRT_DUMP_DEFAULTS");
+        std::fs::write(path, serde_json::to_string_pretty(&Settings::default().normalized()).unwrap()).unwrap();
+    }
+
+    #[test]
     fn segirt_defaults() {
         let s = Settings::default();
         assert!(s.organize_by_category, "downloads go to category folders");
+        assert!(!s.transparency, "the window stays opaque until the user turns transparency on");
         assert_eq!(s.language, "tr");
         assert_eq!(s.when_done, "nothing", "no power action unless chosen");
         assert_eq!(s.bridge_port, DEFAULT_BRIDGE_PORT);

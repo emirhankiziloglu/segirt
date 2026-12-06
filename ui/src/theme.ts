@@ -40,7 +40,7 @@ export const shadow = {
   dialog: '0 24px 48px -12px rgb(16 24 40 / .22)'
 };
 
-const BRAND_LIGHT = '#0F766E';
+export const BRAND_LIGHT = '#0F766E';
 const BRAND_DARK = '#2DD4BF';
 
 export const theme = createTheme({
@@ -143,11 +143,32 @@ export const theme = createTheme({
         },
         '*::-webkit-scrollbar-track': { background: 'transparent' },
         ':focus-visible': { outline: `2px solid ${t.vars.palette.brand.main}`, outlineOffset: 2 },
+        // Settings > Appearance > Animations sets data-motion on <html>; with no setting yet follow the OS.
         '@media (prefers-reduced-motion: reduce)': {
-          '*, *::before, *::after': {
+          'html:not([data-motion]) *, html:not([data-motion]) *::before, html:not([data-motion]) *::after': {
             transitionDuration: '0.01ms !important',
             animationDuration: '0.01ms !important'
           }
+        },
+        'html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after': {
+          transitionDuration: '0.01ms !important',
+          animationDuration: '0.01ms !important'
+        },
+        '#root': { position: 'relative', zIndex: 1 },
+        '#segirt-wallpaper': {
+          position: 'fixed',
+          inset: 0,
+          zIndex: 0,
+          pointerEvents: 'none',
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+          transform: 'scale(1.04)'
+        },
+        // Settings > Appearance > Rounded corners off: square the controls and surfaces.
+        'html[data-rounded="false"]': {
+          '& .MuiButton-root, & .MuiIconButton-root, & .MuiOutlinedInput-root, & .MuiListItemButton-root, & .MuiToggleButton-root, & .MuiAlert-root, & .MuiSnackbarContent-root': { borderRadius: 4 },
+          '& .MuiMenuItem-root, & .MuiTooltip-tooltip': { borderRadius: 3 },
+          '& .MuiCard-root, & .MuiDialog-paper, & .MuiPopover-paper, & .MuiMenu-paper': { borderRadius: 6 }
         }
       })
     },

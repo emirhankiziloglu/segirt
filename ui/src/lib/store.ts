@@ -1,14 +1,22 @@
-import { useSyncExternalStore } from 'react';
+import { useSelector } from './useSelector';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { api, errorText } from './api';
 import { loadLanguage, t } from './i18n';
-import type { AddRequest, BridgeStatus, Download, GlobalStats, Pending, PowerCountdown, Settings } from '../types';
+import type { AddRequest, BridgeStatus, CaptchaRequest, Download, GlobalStats, Pending, PowerCountdown, Settings } from '../types';
 import type { Page } from './model';
 
 export interface Toast {
   id: number;
   kind: 'info' | 'success' | 'warning' | 'error';
   message: string;
+}
+
+/** A short in-window notice about one download (started, finished, failed). */
+export interface InAppNotice {
+  id: number;
+  kind: 'started' | 'finished' | 'failed';
+  downloadId: string;
+  name: string;
 }
 
 export interface AppState {
@@ -31,6 +39,17 @@ export interface AppState {
   /** The add-link dialog: open state and an optional pre-filled request. */
   addOpen: boolean;
   addRequest: AddRequest | null;
+  /** Per-download event log (last 200 lines), shown in the details panel. */
+  logs: Record<string, string[]>;
+  /** Per-download speed samples (last 120 ticks) for the details graph. */
+  itemSpeeds: Record<string, { down: number[]; up: number[] }>;
+  /** In-window notices (settings.inAppNotices). */
+  notices: InAppNotice[];
+  /** Sites waiting for a CAPTCHA, and whether their panel is open. */
+  captchas: CaptchaRequest[];
+  captchaPanel: boolean;
+  /** Free and total space of the download folder's drive. */
+  disk: { free: number; total: number } | null;
 }
 
 let state: AppState = {
@@ -49,7 +68,13 @@ let state: AppState = {
   page: 'downloads',
   settingsSection: 'appearance',
   addOpen: false,
-  addRequest: null
+  addRequest: null,
+  logs: {},
+  itemSpeeds: {},
+  notices: [],
+  captchas: [],
+  captchaPanel: false,
+  disk: null
 };
 
 const listeners = new Set<() => void>();
@@ -59,18 +84,19 @@ function set(patch: Partial<AppState>) {
   listeners.forEach((l) => l());
 }
 
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
 export function getState(): AppState {
   return state;
 }
 
 export function useApp<T>(select: (s: AppState) => T): T {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => select(state)
-  );
+  return useSelector(subscribe, getState, select);
 }
 
 let toastId = 1;
@@ -93,6 +119,112 @@ export async function run<T>(fn: () => Promise<T>, ok?: string): Promise<T | und
     toast('error', errorText(e));
     return undefined;
   }
+}
+
+/** Rising tones for a finished download, falling ones for a failed one. */
+export function doneSound(failed = false) {
+  tones(failed ? [523.25, 392] : [659.25, 783.99, 1046.5], failed ? 'triangle' : 'sine', 0.13);
+}
+
+function chime() {
+  tones([880, 1320], 'sine', 0.12);
+}
+
+function tones(notes: number[], type: OscillatorType, step: number) {
+  try {
+    const ctx = new AudioContext();
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.value = freq;
+      const at = ctx.currentTime + i * step;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.16, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + (i === notes.length - 1 ? 0.6 : 0.25));
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.65);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1500);
+  } catch {
+    /* no audio device */
+  }
+}
+
+let noticeSeq = 1;
+function pushNotice(kind: InAppNotice['kind'], d: Download) {
+  if (!state.settings?.inAppNotices) return;
+  const id = noticeSeq++;
+  const name = state.settings?.privacyHideNames ? t('A download') : d.name || d.url;
+  set({ notices: [...state.notices.filter((n) => n.downloadId !== d.id).slice(-3), { id, kind, downloadId: d.id, name }] });
+  setTimeout(() => dismissNotice(id), kind === 'started' ? 6000 : 9000);
+}
+
+export function dismissNotice(id: number) {
+  set({ notices: state.notices.filter((n) => n.id !== id) });
+}
+
+export function setCaptchaPanel(open: boolean) {
+  set({ captchaPanel: open });
+}
+
+/** Compares old and new download states: logs, speed samples, sounds and notices (as upstream's trackChanges). */
+function track(prev: Download[], next: Download[], whole: boolean) {
+  const old = new Map(prev.map((d) => [d.id, d]));
+  const logs = { ...state.logs };
+  const speeds: AppState['itemSpeeds'] = whole ? {} : { ...state.itemSpeeds };
+  const stamp = new Date().toLocaleTimeString();
+  const log = (id: string, line: string) => (logs[id] = [...(logs[id] ?? []).slice(-199), `[${stamp}] ${line}`]);
+  if (whole) {
+    const kept = new Set(next.map((d) => d.id));
+    for (const id of Object.keys(logs)) if (!kept.has(id)) delete logs[id];
+  }
+  const s = state.settings;
+  for (const d of next) {
+    const sp = state.itemSpeeds[d.id] ?? { down: [], up: [] };
+    speeds[d.id] = { down: [...sp.down.slice(-119), d.speed], up: [...sp.up.slice(-119), d.uploadSpeed ?? 0] };
+    const o = old.get(d.id);
+    if (!o) {
+      if (state.ready) {
+        if (s?.downloadNotices !== false) pushNotice('started', d);
+        log(d.id, 'Added: ' + (d.url || d.name));
+      }
+      continue;
+    }
+    if (o.status !== d.status) {
+      log(d.id, `Status: ${o.status} → ${d.status}`);
+      if (d.status === 'completed' && s?.soundOnComplete !== false) doneSound();
+      if (d.status === 'failed' && s?.soundOnFail) doneSound(true);
+      if (s?.downloadNotices !== false && (d.status === 'completed' || d.status === 'failed')) pushNotice(d.status === 'completed' ? 'finished' : 'failed', d);
+    }
+    if (o.phase !== d.phase && d.phase) log(d.id, 'Phase: ' + d.phase);
+    if (o.error !== d.error && d.error) log(d.id, 'Error: ' + d.error);
+    if (o.hashState !== d.hashState) log(d.id, 'SHA-256: ' + d.hashState + (d.sha256Actual ? ` (${d.sha256Actual})` : ''));
+    if (o.threads !== d.threads) log(d.id, 'Connections set to ' + d.threads);
+    if (o.name !== d.name) log(d.id, 'File: ' + d.name);
+    if (d.seeding && !o.seeding) log(d.id, 'Seeding started');
+  }
+  return { logs, itemSpeeds: speeds };
+}
+
+let captchaTimer: ReturnType<typeof setInterval> | undefined;
+export async function refreshCaptchas() {
+  const before = new Set(state.captchas.map((c) => c.id));
+  const list = (await api.captchaList().catch(() => null)) ?? ([] as CaptchaRequest[]);
+  const fresh = list.some((c) => !before.has(c.id));
+  set({ captchas: list, captchaPanel: fresh ? true : list.length ? state.captchaPanel : false });
+  if (fresh && state.settings?.captchaSound !== false) chime();
+  if (list.length && !captchaTimer) captchaTimer = setInterval(() => void refreshCaptchas(), 10000);
+  if (!list.length && captchaTimer) {
+    clearInterval(captchaTimer);
+    captchaTimer = undefined;
+  }
+}
+
+export async function refreshDisk() {
+  const disk = await api.diskSpace(state.settings?.downloadDir).catch(() => null);
+  set({ disk });
 }
 
 function mergePatch(list: Download[], patch: Download[]): Download[] {
@@ -179,8 +311,13 @@ export async function initMain() {
   started = true;
   try {
     stops.push(
-      await listen<Download[]>('downloads://changed', (e) => set({ downloads: e.payload })),
-      await listen<Download[]>('downloads://patch', (e) => set({ downloads: mergePatch(state.downloads, e.payload) })),
+      await listen<Download[]>('downloads://changed', (e) => set({ ...track(state.downloads, e.payload, true), downloads: e.payload })),
+      await listen<Download[]>('downloads://patch', (e) => {
+        const byId = new Map(state.downloads.map((d) => [d.id, d]));
+        const prev = e.payload.map((p) => byId.get(p.id)).filter((d): d is Download => !!d);
+        set({ ...track(prev, e.payload, false), downloads: mergePatch(state.downloads, e.payload) });
+      }),
+      await listen('captcha://changed', () => void refreshCaptchas()),
       await listen<GlobalStats>('stats://global', (e) => set({ stats: e.payload })),
       await listen('app://pending', () => void drainPending()),
       await listen<{ kind: string; message: string }>('app://toast', (e) =>
@@ -202,6 +339,9 @@ export async function initMain() {
     api.powerStatus().then((power) => set({ power })).catch(() => {});
     api.globalStats().then((stats) => set({ stats })).catch(() => {});
     await drainPending();
+    void refreshCaptchas();
+    void refreshDisk();
+    setInterval(() => void refreshDisk(), 15000);
     if (!boot.settings.extensionSetupDone && boot.settings.trustedExtensions.length === 0) {
       set({ pending: [...state.pending, { type: 'setupExtensions' }] });
     }

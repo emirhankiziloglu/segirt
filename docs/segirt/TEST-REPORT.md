@@ -12,15 +12,17 @@ Bu rapor üç tür testi birbirinden ayırır:
 
 | Alan | Durum | Tür |
 |---|---|---|
-| Rust testleri (`npm test`) | 334 geçti, 0 başarısız, 22 atlandı (ağ/uzun süreli testler, upstream'de de atlanıyor) | Kontrollü |
+| Rust testleri (`npm test`) | 334 geçti, 0 başarısız, 24 atlandı (ağ/uzun süreli testler, upstream'de de atlanıyor) | Kontrollü |
 | Arayüz tip kontrolü (`npm --prefix ui run check`) ve derleme | Hatasız | — |
 | Türkçe metin kontrolü (`scripts/ui-i18n-check.mjs`) | 265 arayüz metninin hepsi `tr.ini`'de | — |
 | Release derleme, Inno Setup kurucu, portatif ZIP | Üretildi (`dist/`) | Gerçek |
 | Portatif paketin açılması, ayarların `data` klasörüne yazılması | Doğrulandı | Gerçek |
 | Tarayıcı köprüsü HTTP akışı (eşleştirme, köken reddi, kabul, tarayıcıya geri bırakma) | 9/9 kontrol geçti | Simüle (uzantının istekleri), gerçek uygulama |
 | Native Messaging ile kapalı uygulamayı başlatma | Ana bilgisayar `{"ok":true}` döndü, Segirt açıldı, köprü yanıt verdi | Simüle (tarayıcının çağrısı), gerçek kayıt defteri ve uygulama |
+| Multron eşitliği: tüm sayfalar ve 33 ayar bölümü konsol hatası olmadan açılıyor | Geçti (ayrıntı: [PARITY.md](PARITY.md)) | Kontrollü (tarayıcıda, sahte arka uç ve gerçek varsayılan ayarlarla) |
+| Kurucunun sessiz kurulumu ve kurulu uygulamanın açılması | Kuruldu (çıkış kodu 0), uygulama açık ve yanıt veriyor, köprü `/api/ping`'e cevap verdi | Gerçek |
 | Gerçek Chrome / Edge / Firefox ile uzantı | **Test edilmedi** | — |
-| Kurucunun gerçek kurulumu ve kaldırılması | **Test edilmedi** | — |
+| Kurucunun kaldırılması | **Test edilmedi** | — |
 | Kuyruk sonu gerçek kapatma / yeniden başlatma | **Test edilmedi** (sahte komutla birim testi var) | — |
 | Arayüzün gerçek pencerede tıklanarak denenmesi | **Yapılmadı** (ekran kontrolü izni verilmedi). Arayüz tarayıcıda örnek verilerle görsel olarak kontrol edildi. | — |
 

@@ -217,13 +217,3 @@ export function useSettings(): Settings | null {
   return useApp((s) => s.settings);
 }
 
-/** Placeholder while a section is being ported; removed once every section is real. */
-export function NotPorted({ title }: { title: string }) {
-  return (
-    <Section title={title}>
-      <Typography variant="body2" color="text.secondary">
-        Not ported yet.
-      </Typography>
-    </Section>
-  );
-}
