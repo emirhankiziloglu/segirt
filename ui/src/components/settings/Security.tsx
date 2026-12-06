@@ -1,5 +1,5 @@
 // Owner: settings-files agent. Section: security (level presets, safer downloads, certificates, stored data).
-// Cloud scan keys and the app self-update keys of the upstream presets are left out (not available in Segirt).
+// The app self-update keys of the upstream presets are left out (not available in Segirt).
 import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Typography } from '@mui/material';
 import { ShieldCheck } from 'lucide-react';

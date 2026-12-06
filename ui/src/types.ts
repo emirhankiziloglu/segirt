@@ -65,8 +65,6 @@ export interface Download {
   archive?: ArchivePick | null;
   scanState: '' | 'scanning' | 'clean' | 'threat' | 'skipped' | 'marked';
   scanDetail?: string | null;
-  cloudScannedAt?: number | null;
-  quarantined?: boolean;
   typeMismatch?: boolean;
   later?: boolean;
   loginUser?: string;
@@ -77,8 +75,6 @@ export interface Download {
   signature?: string;
   extractState?: '' | 'waiting' | 'extracting' | 'done' | 'password' | 'choose' | 'failed';
   extractDetail?: string | null;
-  cloudState: '' | 'scanning' | 'clean' | 'threat' | 'suspicious' | 'skipped' | 'error' | 'locked' | 'unknown' | 'partial';
-  cloudDetail?: string | null;
   speed: number;
   eta: number | null;
   connections: number;
@@ -190,12 +186,6 @@ export interface Settings {
   privacyClearCookiesOnExit: boolean;
   privacyForgetLinkgrabber: boolean;
   captchaOpenBrowser: boolean;
-  cloudQuarantine: boolean;
-  cloudHistory: boolean;
-  cloudHistoryDays: number;
-  cloudBlockThreats: boolean;
-  cloudRescanOnOpen: boolean;
-  cloudRescanDays: number;
   virustotalKey: string;
   schedulerEnabled: boolean;
   soundOnComplete: boolean;
@@ -328,21 +318,10 @@ export interface Settings {
   searchEnabled: string[];
   onCompleteCommand: string;
   markDownloads: boolean;
-  cloudScan: boolean;
-  cloudScanButton: boolean;
-  cloudScanAllButton: boolean;
-  cloudScanManualLimitMb: number;
-  cloudCompressUploads: boolean;
-  cloudConnections: number;
-  cloudFingerprintCache: boolean;
-  cloudScanExtensions: string[];
   askBeforeStartingPrograms: boolean;
   fullscreenVideoButton: boolean;
   downloadNotices: boolean;
-  scanNotices: boolean;
   inAppNotices: boolean;
-  cloudScanAccepted: boolean;
-  cloudScanLimitMb: number;
   whenDone: 'nothing' | 'sleep' | 'shutdown' | 'restart' | 'quit';
   extraTrackers: string[];
   torrentProxy: string;
@@ -375,29 +354,6 @@ export interface BrowserCookie {
   secure?: boolean;
   httpOnly?: boolean;
   expirationDate?: number;
-}
-
-export interface HistoryEntry {
-  id: number;
-  download: string;
-  name: string;
-  state: string;
-  detail: string;
-  files: number;
-  threats: number;
-  at: number;
-  quarantined: boolean;
-}
-
-export interface QuarantineItem {
-  id: number;
-  download: string;
-  name: string;
-  original: string;
-  stored: string;
-  detail: string;
-  size: number;
-  at: number;
 }
 
 export interface VtResult {
@@ -902,44 +858,6 @@ export interface FeedView {
   enabled: boolean;
   state: { title?: string | null; items: RssItem[]; error?: string | null; updated?: number | null };
   downloaded: string[];
-}
-
-export interface CloudFinding {
-  download: string;
-  path: string;
-  name: string;
-  verdict: string;
-  detail: string;
-  route: string;
-  size: number;
-}
-
-export interface CloudReport {
-  id: string;
-  name: string;
-  running: boolean;
-  stopped: boolean;
-  total: number;
-  done: number;
-  current: string | null;
-  clean: number;
-  threats: number;
-  suspicious: number;
-  unknown: number;
-  notChecked: number;
-  findings: CloudFinding[];
-  summary: string | null;
-  state: string;
-  ids: string[];
-  stage: string;
-  stageSent: number;
-  stageTotal: number;
-  startedMs: number;
-  finishedMs: number;
-  known: number;
-  uploaded: number;
-  uploadedBytes: number;
-  recent: CloudFinding[];
 }
 
 export interface Duplicate {

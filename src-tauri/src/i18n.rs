@@ -244,11 +244,6 @@ fn english(key: &str) -> &'static str {
         "battery_resumed" => "The computer is plugged in again, so the downloads continue",
         "captcha" => "A site asks you to solve a CAPTCHA",
         "hidden_program" => "this file is really a program, although its name says otherwise",
-        "scan_cloud" => "Multron Cloud scan finished",
-        "no_threat" => "No threat found",
-        "not_scanned" => "Not scanned",
-        "partly_scanned" => "Partly scanned",
-        "scan_not_finished" => "Scan not finished",
         "suspicious" => "Suspicious file",
         "tool_title" => "Getting ready for video downloads",
         "need_ffmpeg" => "FFmpeg is being downloaded once (about 200 MB). It joins video and audio for the best quality. Your download starts right after.",
@@ -377,10 +372,6 @@ mod tests {
                 "hash_bad",
                 "pair",
                 "threat",
-                "no_threat",
-                "not_scanned",
-                "partly_scanned",
-                "scan_not_finished",
             ] {
                 assert!(
                     dict.contains_key(english(key)),

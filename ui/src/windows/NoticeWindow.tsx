@@ -19,7 +19,6 @@ const ICON: Record<string, LucideIcon> = {
   threat: AlertTriangle,
   hash_bad: AlertTriangle,
   hash_ok: ShieldCheck,
-  scan_cloud: ShieldCheck,
   captcha: Lock
 };
 
@@ -158,7 +157,6 @@ export function NoticeWindow() {
       (e) => String(e)
     );
     if (/confirm_start|blocked_threat/.test(answer)) await ask(n);
-    else if (/rescan_needed|in_quarantine/.test(answer)) await show(n, true);
     else dismiss(n.id);
   }
 

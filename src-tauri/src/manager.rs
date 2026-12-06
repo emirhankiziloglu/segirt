@@ -82,7 +82,6 @@ pub const EVT_STATS: &str = "stats://global";
 pub const EVT_PENDING: &str = "app://pending";
 pub const EVT_TOOLS: &str = "tools://progress";
 pub const EVT_TOAST: &str = "app://toast";
-pub const EVT_CLOUD: &str = "cloud://report";
 
 pub struct Paths {
     pub data: PathBuf,
@@ -222,7 +221,6 @@ pub struct Manager {
     torrent_ready: RwLock<Option<Arc<TorrentEngine>>>,
     torrent_error: Mutex<Option<String>>,
     pending: Mutex<Vec<Pending>>,
-    pub protection: crate::protection::Protection,
     pub history: crate::extras::History,
     pub uninstall_requests: Mutex<std::collections::HashSet<String>>,
     pub pair_asked: Mutex<std::collections::HashSet<String>>,
@@ -230,8 +228,6 @@ pub struct Manager {
     playback: Mutex<playback::PlaybackState>,
     pub broker: crate::browserjobs::Broker,
     tracker_access: Mutex<std::collections::HashMap<String, crate::providers::AccessView>>,
-    pub cloud_reports: Mutex<std::collections::HashMap<String, automation::CloudReport>>,
-    pub cloud_stops: Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>,
     pub filter_status: Mutex<FilterStatus>,
     pub bridge: Mutex<BridgeStatus>,
     pub bridge_cancel: Mutex<CancellationToken>,
@@ -549,9 +545,6 @@ impl Manager {
                     if rec.hash_state == HashState::Verifying {
                         rec.hash_state = HashState::Pending;
                     }
-                    if rec.cloud_state == "scanning" {
-                        crate::manager::automation::end_cloud(&mut rec, None);
-                    }
                     if rec.queue_order == 0 {
                         rec.queue_order = rec.created_at;
                     }
@@ -566,12 +559,10 @@ impl Manager {
 
         let api_client = build_api_client();
         let tools = Tools::new(paths.tools.clone(), api_client.clone());
-        let protection = crate::protection::Protection::open(&paths.data);
         let history = crate::extras::History::open(&paths.data);
         crate::media::set_proxy(settings.media_proxy());
         crate::media::set_source_address(settings.bind_ip());
         crate::net::set_bind(settings.bind_ip());
-        protection.prune(settings.cloud_history_days);
         Ok(Arc::new(Self {
             app,
             global_limit: Arc::new(Limiter::new(settings.speed_limit * 1024)),
@@ -588,7 +579,6 @@ impl Manager {
             torrent_ready: RwLock::new(None),
             torrent_error: Mutex::new(None),
             pending: Mutex::new(Vec::new()),
-            protection,
             history,
             uninstall_requests: Mutex::new(std::collections::HashSet::new()),
             pair_asked: Mutex::new(std::collections::HashSet::new()),
@@ -596,8 +586,6 @@ impl Manager {
             playback: Mutex::new(playback::PlaybackState::default()),
             broker: crate::browserjobs::Broker::default(),
             tracker_access: Mutex::new(std::collections::HashMap::new()),
-            cloud_reports: Mutex::new(std::collections::HashMap::new()),
-            cloud_stops: Mutex::new(std::collections::HashMap::new()),
             filter_status: Mutex::new(FilterStatus::default()),
             bridge: Mutex::new(BridgeStatus::default()),
             bridge_cancel: Mutex::new(CancellationToken::new()),
@@ -885,7 +873,6 @@ impl Manager {
                 self.word("tool_title"),
                 &message,
                 Some(id),
-                true,
             );
         }
     }
@@ -923,9 +910,6 @@ impl Manager {
         {
             return;
         }
-        if title_key == "scan_cloud" && !s.scan_notices {
-            return;
-        }
         if matches!(title_key, "done" | "failed" | "threat" | "hash_bad") {
             if let Some(w) = self.app.get_webview_window("main") {
                 if !w.is_focused().unwrap_or(false) {
@@ -941,18 +925,16 @@ impl Manager {
         if !s.notifications && title_key != "threat" {
             return;
         }
-        let card_in_window = matches!(title_key, "started" | "done" | "failed" | "scan_cloud");
+        let card_in_window = matches!(title_key, "started" | "done" | "failed");
         if card_in_window && s.in_app_notices && !self.in_background() {
             return;
         }
-        let ok = body.contains(&self.word("no_threat"));
         crate::notice::push(
             &self.app,
             title_key,
             crate::i18n::t(&s.language, title_key),
             body,
             download,
-            ok,
         );
     }
 
@@ -4651,8 +4633,6 @@ fn blank_record(url: &str) -> DownloadRecord {
         speed_limit: 0,
         scan_state: String::new(),
         scan_detail: None,
-        cloud_scanned_at: None,
-        quarantined: false,
         type_mismatch: false,
         later: false,
         tags: Vec::new(),
@@ -4666,9 +4646,6 @@ fn blank_record(url: &str) -> DownloadRecord {
         login_secret: String::new(),
         extract_state: String::new(),
         extract_detail: None,
-        cloud_state: String::new(),
-        cloud_before: None,
-        cloud_detail: None,
         queue_order: now_ms(),
         priority: 0,
         queue: None,

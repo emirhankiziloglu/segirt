@@ -25,13 +25,11 @@ pub struct Notice {
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static LIST: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 
-pub fn tone_of(kind: &str, ok: bool) -> &'static str {
+pub fn tone_of(kind: &str) -> &'static str {
     match kind {
         "started" => "accent",
         "done" | "hash_ok" => "ok",
         "failed" | "threat" | "hash_bad" => "bad",
-        "scan_cloud" if ok => "ok",
-        "scan_cloud" => "warn",
         _ => "accent",
     }
 }
@@ -85,7 +83,6 @@ pub fn push(
     title: String,
     body: &str,
     download: Option<&str>,
-    ok: bool,
 ) {
     let notice = Notice {
         id: NEXT.fetch_add(1, Ordering::Relaxed),
@@ -93,7 +90,7 @@ pub fn push(
         title,
         body: body.to_string(),
         download: download.map(str::to_string),
-        tone: tone_of(kind, ok),
+        tone: tone_of(kind),
     };
     add(&mut LIST.lock(), notice);
     if app.get_webview_window(LABEL).is_some() {
@@ -201,10 +198,8 @@ mod tests {
 
     #[test]
     fn picks_colors_by_kind() {
-        assert_eq!(tone_of("done", true), "ok");
-        assert_eq!(tone_of("threat", false), "bad");
-        assert_eq!(tone_of("scan_cloud", true), "ok");
-        assert_eq!(tone_of("scan_cloud", false), "warn");
-        assert_eq!(tone_of("started", true), "accent");
+        assert_eq!(tone_of("done"), "ok");
+        assert_eq!(tone_of("threat"), "bad");
+        assert_eq!(tone_of("started"), "accent");
     }
 }

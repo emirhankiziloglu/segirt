@@ -145,10 +145,6 @@ pub struct DownloadRecord {
     #[serde(default)]
     pub scan_detail: Option<String>,
     #[serde(default)]
-    pub cloud_scanned_at: Option<i64>,
-    #[serde(default)]
-    pub quarantined: bool,
-    #[serde(default)]
     pub type_mismatch: bool,
     #[serde(default)]
     pub later: bool,
@@ -174,12 +170,6 @@ pub struct DownloadRecord {
     pub extract_state: String,
     #[serde(default)]
     pub extract_detail: Option<String>,
-    #[serde(default)]
-    pub cloud_state: String,
-    #[serde(default)]
-    pub cloud_detail: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cloud_before: Option<(String, Option<String>)>,
     #[serde(default)]
     pub queue_order: i64,
     /// Queue priority: 1 high, 0 normal, -1 low. Higher runs first.

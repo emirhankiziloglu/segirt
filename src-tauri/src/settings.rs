@@ -53,7 +53,6 @@ pub struct Settings {
     pub launch_at_startup: bool,
     pub notifications: bool,
     pub download_notices: bool,
-    pub scan_notices: bool,
     pub in_app_notices: bool,
     pub resume_on_startup: bool,
     pub check_updates_on_startup: bool,
@@ -121,7 +120,6 @@ pub struct Settings {
     pub check_real_type: bool,
     pub ask_for_programs: bool,
     pub captcha_open_browser: bool,
-    pub cloud_quarantine: bool,
     pub virustotal_key: String,
     pub virustotal_key_protected: String,
     pub scheduler_enabled: bool,
@@ -165,11 +163,6 @@ pub struct Settings {
     pub check_signatures: bool,
     pub logins_auto: bool,
     pub virustotal_button: bool,
-    pub cloud_history: bool,
-    pub cloud_history_days: u32,
-    pub cloud_block_threats: bool,
-    pub cloud_rescan_on_open: bool,
-    pub cloud_rescan_days: u32,
     pub captcha_sound: bool,
     pub captcha_notice: bool,
     pub captcha_auto_retry: bool,
@@ -236,17 +229,7 @@ pub struct Settings {
     pub on_complete_command: String,
     pub when_done: String,
     pub mark_downloads: bool,
-    pub cloud_scan: bool,
-    pub cloud_scan_button: bool,
-    pub cloud_scan_all_button: bool,
     pub ask_before_starting_programs: bool,
-    pub cloud_scan_accepted: bool,
-    pub cloud_scan_limit_mb: u32,
-    pub cloud_scan_manual_limit_mb: u32,
-    pub cloud_compress_uploads: bool,
-    pub cloud_connections: u32,
-    pub cloud_fingerprint_cache: bool,
-    pub cloud_scan_extensions: Vec<String>,
     #[serde(default)]
     pub settings_version: u32,
     pub extra_trackers: Vec<String>,
@@ -321,7 +304,6 @@ impl Default for Settings {
             launch_at_startup: false,
             notifications: true,
             download_notices: true,
-            scan_notices: true,
             in_app_notices: false,
             resume_on_startup: true,
             check_updates_on_startup: true,
@@ -389,7 +371,6 @@ impl Default for Settings {
             check_real_type: true,
             ask_for_programs: true,
             captcha_open_browser: true,
-            cloud_quarantine: true,
             virustotal_key: String::new(),
             virustotal_key_protected: String::new(),
             scheduler_enabled: false,
@@ -432,11 +413,6 @@ impl Default for Settings {
             check_signatures: true,
             logins_auto: true,
             virustotal_button: true,
-            cloud_history: true,
-            cloud_history_days: 30,
-            cloud_block_threats: true,
-            cloud_rescan_on_open: true,
-            cloud_rescan_days: 7,
             captcha_sound: true,
             captcha_notice: true,
             captcha_auto_retry: true,
@@ -503,20 +479,7 @@ impl Default for Settings {
             on_complete_command: String::new(),
             when_done: "nothing".into(),
             mark_downloads: true,
-            cloud_scan: false,
-            cloud_scan_button: false,
-            cloud_scan_all_button: false,
             ask_before_starting_programs: true,
-            cloud_scan_accepted: false,
-            cloud_scan_limit_mb: crate::cloudscan::DEFAULT_LIMIT_MB,
-            cloud_scan_manual_limit_mb: crate::cloudscan::MAX_LIMIT_MB,
-            cloud_compress_uploads: true,
-            cloud_connections: crate::cloudscan::DEFAULT_CONNECTIONS,
-            cloud_fingerprint_cache: true,
-            cloud_scan_extensions: DEFAULT_CLOUD_EXTENSIONS
-                .iter()
-                .map(|e| e.to_string())
-                .collect(),
             settings_version: SETTINGS_VERSION,
             extra_trackers: Vec::new(),
 
@@ -717,9 +680,6 @@ impl Settings {
         if self.settings_version < 3 {
             self.ask_before_starting_programs = true;
         }
-        if self.settings_version < 4 {
-            self.cloud_scan = true;
-        }
         if self.settings_version < 5 && self.media_container == "mp4" {
             self.media_container = "mp4-h264".into();
         }
@@ -781,7 +741,6 @@ impl Settings {
             .take(200)
             .collect();
         self.captcha_retry_secs = self.captcha_retry_secs.clamp(10, 600);
-        self.cloud_rescan_days = self.cloud_rescan_days.clamp(1, 365);
         self.auto_retry_minutes = self.auto_retry_minutes.min(1440);
         self.auto_retry_max = self.auto_retry_max.clamp(1, 50);
         self.away_minutes = self.away_minutes.clamp(1, 240);
@@ -909,27 +868,6 @@ impl Settings {
         }
         self.settings_version = SETTINGS_VERSION;
         self.threads = self.threads.clamp(1, MAX_THREADS);
-        self.cloud_scan_limit_mb = self
-            .cloud_scan_limit_mb
-            .clamp(1, crate::cloudscan::MAX_LIMIT_MB);
-        self.cloud_connections = self
-            .cloud_connections
-            .clamp(1, crate::cloudscan::MAX_CONNECTIONS as u32);
-        self.cloud_scan_manual_limit_mb = self
-            .cloud_scan_manual_limit_mb
-            .clamp(1, crate::cloudscan::MAX_LIMIT_MB);
-        let mut extensions: Vec<String> = Vec::new();
-        for ext in &self.cloud_scan_extensions {
-            let ext = ext.trim().trim_start_matches('.').to_lowercase();
-            let valid = ext == ALL_FILES
-                || (!ext.is_empty()
-                    && ext.len() <= 16
-                    && ext.chars().all(|c| c.is_ascii_alphanumeric()));
-            if valid && !extensions.contains(&ext) {
-                extensions.push(ext);
-            }
-        }
-        self.cloud_scan_extensions = extensions;
         self.max_concurrent = self.max_concurrent.clamp(1, 32);
         self.retries = self.retries.clamp(0, 50);
         if self.language != "en"
@@ -972,12 +910,6 @@ impl Settings {
         }
         if !["nothing", "sleep", "shutdown", "restart", "quit"].contains(&self.when_done.as_str()) {
             self.when_done = "nothing".into();
-        }
-        if !crate::cloudscan::SERVICE_AVAILABLE {
-            // The cloud scan backend is operated for Multron, not for Segirt.
-            self.cloud_scan = false;
-            self.cloud_scan_button = false;
-            self.cloud_scan_all_button = false;
         }
         self.rss_interval = self.rss_interval.clamp(5, 1440);
         self.alt_schedule_days.retain(|d| *d < 7);
@@ -1413,32 +1345,6 @@ pub struct CustomCategory {
 }
 pub const DEFAULT_PEER_LIMIT: u32 = 500;
 pub const CONTAINERS: &[&str] = &["mp4", "mp4-h264", "mkv", "webm", "mov", "avi", "flv"];
-pub const ALL_FILES: &str = "*";
-#[cfg(windows)]
-pub const DEFAULT_CLOUD_EXTENSIONS: &[&str] = &[
-    "exe", "msi", "msix", "appx", "dll", "scr", "com", "bat", "cmd", "ps1", "vbs", "js", "jar",
-    "lnk", "hta", "reg",
-];
-#[cfg(target_os = "macos")]
-pub const DEFAULT_CLOUD_EXTENSIONS: &[&str] = &[
-    "dmg", "pkg", "mpkg", "command", "tool", "sh", "zsh", "py", "jar", "scpt", "dylib",
-];
-#[cfg(all(unix, not(target_os = "macos")))]
-pub const DEFAULT_CLOUD_EXTENSIONS: &[&str] = &[
-    "appimage",
-    "deb",
-    "rpm",
-    "run",
-    "bin",
-    "sh",
-    "py",
-    "pl",
-    "jar",
-    "flatpakref",
-    "snap",
-    "desktop",
-];
-
 pub fn parse_hhmm(s: &str) -> Option<u32> {
     let (h, m) = s.trim().split_once(':')?;
     let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
@@ -1596,31 +1502,6 @@ mod tests {
         };
         assert!(!chosen_quiet.normalized().notifications);
         assert!(Settings::default().notifications);
-    }
-
-    #[test]
-    fn keeps_the_cloud_scan_off_without_a_service() {
-        let fresh = Settings::default();
-        assert!(!fresh.cloud_scan && !fresh.cloud_scan_accepted);
-        assert!(fresh.cloud_compress_uploads && fresh.cloud_fingerprint_cache);
-        let old = Settings {
-            settings_version: 3,
-            cloud_scan: false,
-            ..Default::default()
-        };
-        assert!(!old.normalized().cloud_scan);
-        let chosen = Settings {
-            settings_version: SETTINGS_VERSION,
-            cloud_scan: false,
-            cloud_connections: 40,
-            ..Default::default()
-        };
-        let chosen = chosen.normalized();
-        assert!(!chosen.cloud_scan);
-        assert_eq!(
-            chosen.cloud_connections,
-            crate::cloudscan::MAX_CONNECTIONS as u32
-        );
     }
 
     #[test]
@@ -1900,6 +1781,6 @@ mod segirt_defaults {
         assert_eq!(s.when_done, "nothing", "no power action unless chosen");
         assert_eq!(s.bridge_port, DEFAULT_BRIDGE_PORT);
         assert!(s.close_to_tray);
-        assert!(!s.cloud_scan && !s.auto_update);
+        assert!(!s.auto_update);
     }
 }

@@ -4,7 +4,7 @@ import type { Download, PlaybackRequest, PlaybackView, Settings, VtResult } from
 import { api, errorText } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { CATEGORIES, statusOf } from '../../lib/model';
-import { getState, openSettings, toast } from '../../lib/store';
+import { getState, toast } from '../../lib/store';
 import type { Theme } from '@mui/material/styles';
 import type { StatusTone } from '../../theme';
 
@@ -211,10 +211,7 @@ export function openDownload(d: Download) {
 
 export function handleOpenError(d: Download, e: string) {
   if (e.includes('confirm_start') || e.includes('blocked_threat')) dialogs.set({ confirmOpen: d });
-  else if (e.includes('in_quarantine')) {
-    toast('warning', t('This file is in quarantine.'));
-    openSettings('security');
-  } else toast('error', errorText(e));
+  else toast('error', errorText(e));
 }
 
 /* ---------- VirusTotal ---------- */

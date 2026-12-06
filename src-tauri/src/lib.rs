@@ -1,7 +1,6 @@
 #[doc(hidden)]
 pub mod bench;
 mod appearance;
-mod archive;
 mod askwin;
 mod bridge;
 mod browserjobs;
@@ -9,7 +8,6 @@ mod browsers;
 mod captcha;
 mod clicknload;
 mod clipboard;
-mod cloudscan;
 mod commands;
 mod crawl;
 mod dragout;
@@ -303,15 +301,11 @@ pub fn run() {
             commands::power_cancel,
             commands::smartscreen_status,
             commands::torrent_recheck,
-            commands::cloud_scan_download,
-            commands::cloud_scan_report,
-            commands::cloud_scan_all,
             commands::find_duplicate,
             commands::notice_list,
             commands::ask_request,
             commands::extract_download,
             commands::captcha_list,
-            commands::cloud_history,
             commands::set_download_meta,
             commands::set_download_mirrors,
             commands::set_download_category,
@@ -335,10 +329,6 @@ pub fn run() {
             commands::remote_new_password,
             commands::login_test,
             commands::virustotal_check,
-            commands::cloud_history_clear,
-            commands::quarantine_list,
-            commands::quarantine_restore,
-            commands::quarantine_delete,
             commands::captcha_open,
             commands::captcha_dismiss,
             commands::ask_started,
@@ -348,9 +338,6 @@ pub fn run() {
             commands::notice_dismiss,
             commands::notice_layout,
             commands::notice_show_download,
-            commands::cloud_scan_stop,
-            commands::reveal_downloaded_file,
-            commands::cloud_scan_with_password,
             commands::torrent_export,
             commands::create_torrent,
             commands::torrent_stream_url,

@@ -30,6 +30,18 @@ Multron'un Svelte arayüzü (`main:frontend/src`, yaklaşık 12.000 satır) Reac
 - **Mozilla mağazası ve XPI kurulumu:** uzantı henüz imzalı değil.
 - **Türkçe ve İngilizce dışındaki diller.**
 
+**Kod tabanından da kaldırıldı (2026-12-06):** Yukarıdaki iki özelliğin kodu hiç çalışmadığı için tamamen silindi. Kaldırılanlar:
+- **Multron Cloud:** tarama, karantina, tarama geçmişi ve şifreli arşiv yardımcısı.
+- **Uygulamanın kendini güncellemesi.**
+- **Linux paket kodu:** Flatpak, Snap ve AUR.
+- **Portatif sürümün kendi dosyalarını değiştirme kodu.**
+
+Sonuç:
+- **Silinen kod:** toplam yaklaşık 7.500 satır ve iki Rust bağımlılığı.
+- **Boyut:** kurucu 12,2 MB'tan 11,5 MB'a, `segirt.exe` 44,2 MB'tan 42,5 MB'a indi.
+- **Davranış:** değişmedi. Eski `downloads.json` ve `settings.json` dosyaları sorunsuz açılıyor.
+- **Korunan yerel kontroller:** uzantısı değiştirilmiş program tespiti ve Windows antivirüs taraması.
+
 ## Segirt'in Multron'dan farklı kararları
 
 - Güç işlemi zorla kapatma yapmıyor; 60 saniyelik iptal edilebilir geri sayım var.

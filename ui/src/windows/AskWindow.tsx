@@ -214,7 +214,6 @@ function Progress({ d, gone, history }: { d: Download | null; gone: boolean; his
     api.openFile(d.id).catch((e) => {
       const s = String(e);
       if (/confirm_start|blocked_threat/.test(s)) askInOwnWindow();
-      else if (/rescan_needed|in_quarantine/.test(s)) api.noticeShowDownload(d.id, true).catch(() => {});
       else toast('error', s);
     });
   }, [d, settings]);

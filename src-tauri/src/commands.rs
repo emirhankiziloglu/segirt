@@ -254,14 +254,9 @@ pub fn open_file(
     mgr: Mgr<'_>,
     id: String,
     confirmed: Option<bool>,
-    skip_scan: Option<bool>,
 ) -> R<()> {
-    mgr.open_check(
-        &id,
-        confirmed == Some(true),
-        skip_scan == Some(true) || confirmed == Some(true),
-    )
-    .map_err(|e| e.to_string())?;
+    mgr.open_check(&id, confirmed == Some(true))
+        .map_err(|e| e.to_string())?;
     let path = mgr.file_path(&id).map_err(anyhow_err)?;
     let s = mgr.settings();
     if (s.ask_before_opening_files
@@ -295,7 +290,7 @@ pub fn drag_out(mgr: Mgr<'_>, window: tauri::WebviewWindow, ids: Vec<String>) ->
             mgr.record(id)
                 .is_ok_and(|r| r.status == crate::model::Status::Completed)
         })
-        .filter(|id| mgr.open_check(id, false, true).is_ok())
+        .filter(|id| mgr.open_check(id, false).is_ok())
         .filter_map(|id| mgr.file_path(id).ok())
         .filter(|p| p.exists())
         .collect();
@@ -360,15 +355,6 @@ pub async fn smartscreen_status() -> String {
         .await
         .unwrap_or("unsupported")
         .to_string()
-}
-
-#[tauri::command]
-pub async fn cloud_scan_with_password(mgr: Mgr<'_>, id: String, password: String) -> R<()> {
-    mgr.inner()
-        .clone()
-        .scan_locked_in_cloud(&id, password)
-        .await
-        .map_err(err)
 }
 
 #[tauri::command]
@@ -524,32 +510,6 @@ pub fn backup_import(mgr: Mgr<'_>, path: String) -> R<(usize, Settings)> {
 }
 
 #[tauri::command]
-pub fn cloud_history(mgr: Mgr<'_>) -> Vec<crate::protection::HistoryEntry> {
-    mgr.protection.prune(mgr.settings().cloud_history_days);
-    mgr.protection.history()
-}
-
-#[tauri::command]
-pub fn cloud_history_clear(mgr: Mgr<'_>) {
-    mgr.protection.clear_history();
-}
-
-#[tauri::command]
-pub fn quarantine_list(mgr: Mgr<'_>) -> Vec<crate::protection::QuarantineItem> {
-    mgr.protection.quarantine()
-}
-
-#[tauri::command]
-pub fn quarantine_restore(mgr: Mgr<'_>, id: u64) -> R<()> {
-    mgr.quarantine_restore(id).map_err(err)
-}
-
-#[tauri::command]
-pub fn quarantine_delete(mgr: Mgr<'_>, id: u64) -> R<()> {
-    mgr.quarantine_delete(id).map_err(err)
-}
-
-#[tauri::command]
 pub fn captcha_list(mgr: Mgr<'_>) -> Vec<crate::captcha::Request> {
     mgr.captcha_list()
 }
@@ -629,35 +589,6 @@ pub fn notice_show_download(app: AppHandle, id: Option<String>, start: bool, rep
 #[tauri::command]
 pub fn find_duplicate(mgr: Mgr<'_>, request: AddRequest) -> Option<crate::model::Duplicate> {
     mgr.find_duplicate(&request)
-}
-
-#[tauri::command]
-pub fn cloud_scan_all(mgr: Mgr<'_>) -> R<usize> {
-    mgr.scan_all_in_cloud().map_err(anyhow_err)
-}
-
-#[tauri::command]
-pub fn cloud_scan_report(
-    mgr: Mgr<'_>,
-    id: String,
-) -> Option<crate::manager::automation::CloudReport> {
-    mgr.cloud_report(&id)
-}
-
-#[tauri::command]
-pub fn cloud_scan_stop(mgr: Mgr<'_>, id: String) {
-    mgr.stop_cloud_scan(&id);
-}
-
-#[tauri::command]
-pub fn reveal_downloaded_file(app: AppHandle, mgr: Mgr<'_>, id: String, path: String) -> R<()> {
-    let target = mgr.reveal_path_of(&id, &path).map_err(anyhow_err)?;
-    app.opener().reveal_item_in_dir(target).map_err(err)
-}
-
-#[tauri::command]
-pub fn cloud_scan_download(mgr: Mgr<'_>, id: String) -> R<()> {
-    mgr.scan_in_cloud(&id).map_err(anyhow_err)
 }
 
 #[tauri::command]

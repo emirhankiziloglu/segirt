@@ -35,7 +35,6 @@ function dl(p: Partial<Download> & Pick<Download, 'id' | 'name' | 'status' | 'ca
     sha256Actual: null,
     hashState: 'none',
     scanState: '',
-    cloudState: '',
     speed: 0,
     eta: null,
     connections: 0,
@@ -163,7 +162,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
 };
 
 // Commands that return a list in the real backend: the mock answers [] instead of null.
-const LISTS = new Set(['captcha_list', 'cloud_history', 'discover_feeds', 'dns_presets', 'dns_test', 'download_history', 'network_adapters', 'notice_list', 'podcast_search', 'public_trackers', 'quarantine_list', 'rss_feeds', 'search_sites', 'tracker_access']);
+const LISTS = new Set(['captcha_list', 'discover_feeds', 'dns_presets', 'dns_test', 'download_history', 'network_adapters', 'notice_list', 'podcast_search', 'public_trackers', 'rss_feeds', 'search_sites', 'tracker_access']);
 
 export async function installMock() {
   const internals = {

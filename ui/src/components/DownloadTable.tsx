@@ -271,12 +271,6 @@ function MetaLine({ d }: { d: Download }) {
         {t('Waiting for the scheduler')}
       </Meta>
     );
-  if (d.quarantined)
-    bits.push(
-      <Meta key="quar" tone="warn" icon={<Lock size={11} />} onClick={(e) => stop(e, () => openSettings('security'))}>
-        {t('In quarantine')}
-      </Meta>
-    );
   if (d.extractState === 'extracting') {
     const p = d.extractTotal ? Math.min(100, ((d.extractDone ?? 0) / d.extractTotal) * 100) : 0;
     bits.push(
@@ -448,7 +442,7 @@ const Row = memo(function Row({
   const primary = primaryAction(d);
   const waiting = d.status === 'queued';
   const disguised = isDisguised(d, settings);
-  const vtOn = d.status === 'completed' && !d.quarantined && settings?.virustotalButton !== false;
+  const vtOn = d.status === 'completed' && settings?.virustotalButton !== false;
   const close = () => {
     setMenu(null);
     setSub(null);
@@ -515,7 +509,7 @@ const Row = memo(function Row({
       if (!files.length) return;
       api
         .dragOut(files)
-        .then((n) => n === 0 && toast('warning', t('This file cannot be dragged out: it is missing, in quarantine or marked as a threat.')))
+        .then((n) => n === 0 && toast('warning', t('This file cannot be dragged out: it is missing or marked as a threat.')))
         .catch((err) => toast('error', errorText(err)));
     };
     const end = (drop: boolean | Event = true) => {

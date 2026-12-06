@@ -417,7 +417,7 @@ export function DetailsDrawer({
   const primary = d ? primaryAction(d) : null;
   const p = d ? percent(d.downloaded, d.total) : 0;
   const tabs = d ? tabsFor(d) : [];
-  const vtOn = !!d && d.status === 'completed' && !d.quarantined && settings?.virustotalButton !== false;
+  const vtOn = !!d && d.status === 'completed' && settings?.virustotalButton !== false;
   const doOpen = (x: Download) => (onOpen ?? openDownload)(x);
   const doRemove = (x: Download) => (onRemove ? onRemove(x) : dialogs.set({ removeTargets: [x] }));
   const wide = d?.kind === 'torrent';
