@@ -2412,6 +2412,10 @@ impl Manager {
                     {
                         let old = std::mem::take(&mut e.rec.url);
                         e.rec.url = e.rec.mirrors.remove(0);
+                        if engine::cross_origin(&old, &e.rec.url) {
+                            // Browser cookies were given for the first origin only.
+                            e.rec.cookie_header = None;
+                        }
                         e.rec.mirrors.push(old);
                         e.rec.mirror_tries += 1;
                         e.rec.segments.clear();

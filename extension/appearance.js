@@ -11,8 +11,8 @@
     gray: '#808080'
   };
   const DEFAULTS = {
-    themeMode: 'multron',
-    accentMode: 'multron',
+    themeMode: 'segirt',
+    accentMode: 'segirt',
     accentCustom: '#2f8cf0',
     overlayStyle: 'glass',
     desktopAppearance: null
@@ -43,9 +43,9 @@
     const s = { ...DEFAULTS, ...settings };
     const desktop = s.desktopAppearance && typeof s.desktopAppearance === 'object' ? s.desktopAppearance : null;
     let theme = s.themeMode;
-    if (theme === 'multron') theme = desktop?.theme;
+    if (theme === 'segirt') theme = desktop?.theme;
     if (theme !== 'dark' && theme !== 'light') theme = systemTheme();
-    let accent = s.accentMode === 'custom' ? s.accentCustom : s.accentMode === 'multron' ? desktop?.accent : PRESETS[s.accentMode];
+    let accent = s.accentMode === 'custom' ? s.accentCustom : s.accentMode === 'segirt' ? desktop?.accent : PRESETS[s.accentMode];
     if (!HEX.test(accent || '')) accent = PRESETS.blue;
     const surface = theme === 'dark' ? [20, 26, 35] : WHITE;
     let main = rgb(accent);
@@ -90,5 +90,5 @@
     });
   }
 
-  globalThis.MultronAppearance = { PRESETS, DEFAULTS, HEX, resolve, watch, watchDirection };
+  globalThis.SegirtAppearance = { PRESETS, DEFAULTS, HEX, resolve, watch, watchDirection };
 })();

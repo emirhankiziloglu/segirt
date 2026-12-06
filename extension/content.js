@@ -1,6 +1,6 @@
 (() => {
-  if (window.top !== window || window.__multronLoaded) return;
-  window.__multronLoaded = true;
+  if (window.top !== window || window.__segirtLoaded) return;
+  window.__segirtLoaded = true;
 
   const TRACKER_ORIGINS = ['https://rutracker.org', 'https://nnmclub.to'];
   if (TRACKER_ORIGINS.includes(location.origin)) {
@@ -11,7 +11,7 @@
       return btoa(s);
     };
     chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-      if (msg?.type !== 'multron-fetch' || sender.id !== chrome.runtime.id) return;
+      if (msg?.type !== 'segirt-fetch' || sender.id !== chrome.runtime.id) return;
       let target;
       try {
         target = new URL(msg.url);
@@ -121,14 +121,14 @@
     return out || fill(text, subs);
   }
 
-  globalThis.MultronAppearance?.watch((a) => {
+  globalThis.SegirtAppearance?.watch((a) => {
     const root = document.documentElement;
     if (!root) return;
-    root.setAttribute('data-multron-theme', a.theme);
-    root.setAttribute('data-multron-glass', a.glass ? 'on' : 'off');
-    root.style.setProperty('--multron-accent', a.accent);
-    root.style.setProperty('--multron-accent-strong', a.accentStrong);
-    root.style.setProperty('--multron-on-accent', a.onAccent);
+    root.setAttribute('data-segirt-theme', a.theme);
+    root.setAttribute('data-segirt-glass', a.glass ? 'on' : 'off');
+    root.style.setProperty('--segirt-accent', a.accent);
+    root.style.setProperty('--segirt-accent-strong', a.accentStrong);
+    root.style.setProperty('--segirt-on-accent', a.onAccent);
   });
 
   chrome.storage.local.get({ uiMessages: null }).then(({ uiMessages: m }) => {
@@ -186,7 +186,7 @@
 
   function toast(message, ok = true) {
     const el = document.createElement('div');
-    el.className = 'multron-toast' + (ok ? '' : ' multron-toast-bad');
+    el.className = 'segirt-toast' + (ok ? '' : ' segirt-toast-bad');
     el.dir = 'auto';
     el.textContent = message;
     document.documentElement.appendChild(el);
@@ -195,7 +195,7 @@
 
   async function send(payload) {
     const ok = await chrome.runtime.sendMessage({ type: 'download', payload });
-    toast(ok ? tr('Sent to Multron Download Manager') : tr('Multron Download Manager did not accept the download'), !!ok);
+    toast(ok ? tr('Sent to Segirt') : tr('Segirt did not accept the download'), !!ok);
   }
 
   const REDDIT_PLAYER = 'shreddit-player, shreddit-player-2';
@@ -597,7 +597,7 @@
   // what each download button registered; dropped once the button has left the page
   const buttonCleanups = new Map();
   document.addEventListener('click', () => {
-    for (const wrap of buttonCleanups.keys()) wrap.querySelector('.multron-menu.open')?.classList.remove('open');
+    for (const wrap of buttonCleanups.keys()) wrap.querySelector('.segirt-menu.open')?.classList.remove('open');
   });
   chrome.storage.local
     .get('videoFormat')
@@ -609,14 +609,14 @@
 
   function formatRow() {
     const row = document.createElement('div');
-    row.className = 'multron-formats';
+    row.className = 'segirt-formats';
     const chips = FORMATS.map(([id, label]) => {
       const chip = document.createElement('span');
-      chip.className = 'multron-chip';
+      chip.className = 'segirt-chip';
       chip.textContent = label;
       chip.title =
         id === 'default'
-          ? tr('Use the video format set in Multron Download Manager')
+          ? tr('Use the video format set in Segirt')
           : id === 'mp4-h264'
             ? tr('MP4 with H.264 and AAC: plays everywhere, also in WhatsApp and on older phones and TVs (up to 1080p on YouTube)')
             : tr('Save videos as $1', label);
@@ -674,13 +674,13 @@
     }
     const wrap = document.createElement('div');
     const main = document.createElement('button');
-    main.className = 'multron-btn';
+    main.className = 'segirt-btn';
     setButtonContent(main, label);
     const menu = document.createElement('div');
-    menu.className = 'multron-menu';
+    menu.className = 'segirt-menu';
     menu.dir = 'auto';
     const status = document.createElement('div');
-    status.className = 'multron-menu-status';
+    status.className = 'segirt-menu-status';
     status.hidden = true;
     menu.appendChild(status);
     const formats = formatRow();
@@ -746,7 +746,7 @@
       const name = document.createElement('span');
       name.textContent = label;
       const size = document.createElement('span');
-      size.className = 'multron-size';
+      size.className = 'segirt-size';
       sizeCells.set(id, size);
       rows.set(id, item);
       item.append(name, size);
@@ -759,7 +759,7 @@
       menu.appendChild(item);
     }
     const caught = document.createElement('div');
-    caught.className = 'multron-caught';
+    caught.className = 'segirt-caught';
     menu.appendChild(caught);
     const KINDS = { hls: tr('HLS stream'), dash: tr('DASH stream'), file: tr('Media file') };
     let shown = false;
@@ -773,16 +773,16 @@
       caught.hidden = !caughtStreams.length;
       if (!caughtStreams.length) return;
       const title = document.createElement('div');
-      title.className = 'multron-caught-title';
+      title.className = 'segirt-caught-title';
       title.textContent = tr('Caught on this page');
       caught.appendChild(title);
       for (const stream of [...caughtStreams].reverse()) {
         const row = document.createElement('button');
         const name = document.createElement('span');
-        name.className = 'multron-caught-name';
+        name.className = 'segirt-caught-name';
         name.textContent = `${KINDS[stream.kind] || stream.kind} · ${stream.name}`;
         const size = document.createElement('span');
-        size.className = 'multron-size';
+        size.className = 'segirt-size';
         size.textContent = sizeText(stream.size ? { size: stream.size, exact: true } : null);
         row.title = stream.url;
         row.append(name, size);
@@ -816,7 +816,7 @@
 
   function closeButton() {
     const close = document.createElement('button');
-    close.className = 'multron-close';
+    close.className = 'segirt-close';
     close.type = 'button';
     close.title = tr('Hide on this page');
     close.setAttribute('aria-label', tr('Hide on this page'));
@@ -838,13 +838,13 @@
     hideFab();
     fabKind = kind;
     fab = document.createElement('div');
-    fab.className = 'multron-fab';
+    fab.className = 'segirt-fab';
     if (kind === 'media') {
-      fab.appendChild(qualityButton('Multron Download Manager', (q) => sendItem(videoItem(document.body), q), () => videoItem(document.body)));
+      fab.appendChild(qualityButton('Segirt', (q) => sendItem(videoItem(document.body), q), () => videoItem(document.body)));
     } else {
       const main = document.createElement('button');
-      main.className = 'multron-btn';
-      setButtonContent(main, 'Multron Download Manager');
+      main.className = 'segirt-btn';
+      setButtonContent(main, 'Segirt');
       main.addEventListener('click', () => send({ url: location.href, kind: 'http', pageTitle: resolveName({ url: location.href }, 'file') }));
       fab.appendChild(main);
     }
@@ -856,7 +856,7 @@
   function updateFabLabel() {
     if (!fab) return;
     const name = fabKind === 'media' ? resolveName(videoItem(document.body)) : resolveName({ url: location.href }, 'file');
-    const label = fab.querySelector('.multron-btn span');
+    const label = fab.querySelector('.segirt-btn span');
     const wanted = tr('Download: $1', name);
     if (label && label.textContent !== wanted) {
       label.textContent = wanted;
@@ -995,8 +995,8 @@
       if (!moved && Math.hypot(dx, dy) < 5) return;
       if (!moved) {
         moved = true;
-        overlay.classList.add('multron-dragging');
-        overlay.querySelector('.multron-menu')?.classList.remove('open');
+        overlay.classList.add('segirt-dragging');
+        overlay.querySelector('.segirt-menu')?.classList.remove('open');
       }
       const r = overlayTarget.getBoundingClientRect();
       const x = Math.min(innerWidth - 8, Math.max(8 + overlay.offsetWidth, start.right + dx));
@@ -1007,7 +1007,7 @@
     const end = () => {
       if (!start) return;
       start = null;
-      overlay?.classList.remove('multron-dragging');
+      overlay?.classList.remove('segirt-dragging');
       if (moved) savePlace();
     };
     handle.addEventListener('pointerup', end);
@@ -1026,7 +1026,7 @@
       e.preventDefault();
       e.stopPropagation();
       overlayPlace = null;
-      overlay?.querySelector('.multron-menu')?.classList.remove('open');
+      overlay?.querySelector('.segirt-menu')?.classList.remove('open');
       savePlace();
       placeOverlay();
     });
@@ -1044,13 +1044,13 @@
     }
     if (!overlay) {
       overlay = document.createElement('div');
-      overlay.className = 'multron-video';
+      overlay.className = 'segirt-video';
       overlay.appendChild(qualityButton(tr('Download video'), (q) => overlayTarget && sendItem(videoItem(overlayTarget), q), () => overlayTarget && videoItem(overlayTarget)));
       overlay.appendChild(closeButton());
       for (const type of ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'contextmenu']) {
         overlay.addEventListener(type, (e) => overlayHost && e.stopPropagation());
       }
-      const handle = overlay.querySelector('.multron-btn');
+      const handle = overlay.querySelector('.segirt-btn');
       handle.title = tr('Drag to move · double-click to put it back');
       makeDraggable(handle);
     }
@@ -1066,10 +1066,10 @@
       if (overlayHost) overlayResize?.unobserve(overlayHost);
       overlayHost = host;
       if (host) overlayResize?.observe(host);
-      overlay.classList.toggle('multron-anchored', !!host);
+      overlay.classList.toggle('segirt-anchored', !!host);
       (host || document.documentElement).appendChild(overlay);
     }
-    const label = overlay.querySelector('.multron-btn span');
+    const label = overlay.querySelector('.segirt-btn span');
     const name = resolveName(videoItem(target));
     const wanted = tr('Download: $1', name);
     if (label && label.textContent !== wanted) {
@@ -1097,10 +1097,10 @@
 
   function wakeMini() {
     if (!mini) return;
-    mini.classList.remove('multron-idle');
+    mini.classList.remove('segirt-idle');
     clearTimeout(miniTimer);
     miniTimer = setTimeout(() => {
-      if (mini && !mini.matches(':hover') && !mini.querySelector('.multron-menu.open')) mini.classList.add('multron-idle');
+      if (mini && !mini.matches(':hover') && !mini.querySelector('.segirt-menu.open')) mini.classList.add('segirt-idle');
     }, IDLE_MS);
   }
 
@@ -1115,15 +1115,15 @@
     }
     if (!mini) {
       mini = document.createElement('div');
-      mini.className = 'multron-mini';
+      mini.className = 'segirt-mini';
       mini.appendChild(qualityButton('', (q) => miniTarget && sendItem(videoItem(miniTarget), q), () => miniTarget && videoItem(miniTarget)));
-      const button = mini.querySelector('.multron-btn');
-      button.title = tr('Download with Multron Download Manager');
-      button.setAttribute('aria-label', tr('Download with Multron Download Manager'));
+      const button = mini.querySelector('.segirt-btn');
+      button.title = tr('Download with Segirt');
+      button.setAttribute('aria-label', tr('Download with Segirt'));
       const close = document.createElement('button');
-      close.className = 'multron-mini-close';
+      close.className = 'segirt-mini-close';
       close.type = 'button';
-      close.title = tr('Hide in fullscreen on this page (turn it off everywhere in Multron Download Manager: Settings → Browser Integration)');
+      close.title = tr('Hide in fullscreen on this page (turn it off everywhere in Segirt: Settings → Browser Integration)');
       close.setAttribute('aria-label', tr('Hide in fullscreen on this page'));
       close.textContent = '×';
       close.addEventListener('click', (e) => {
@@ -1422,7 +1422,7 @@
                 location.assign(a.href);
                 return;
               }
-              toast(r === 'browser' ? tr('Multron Download Manager is not running: downloading in the browser') : r ? tr('Sent to Multron Download Manager') : tr('Multron Download Manager did not accept the download'), !!r);
+              toast(r === 'browser' ? tr('Segirt is not running: downloading in the browser') : r ? tr('Sent to Segirt') : tr('Segirt did not accept the download'), !!r);
             });
         },
         true

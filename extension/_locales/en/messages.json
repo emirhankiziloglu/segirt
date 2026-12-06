@@ -1,15 +1,15 @@
 {
   "extName": {
-    "message": "Multron Download Manager"
+    "message": "Segirt"
   },
-  "Multron_Download_Manager_is_not_running_and_could_not_be_started_Start_the_app_and_try_again": {
-    "message": "Multron Download Manager is not running and could not be started. Start the app and try again."
+  "Segirt_is_not_running_and_could_not_be_started_Start_the_app_and_try_again": {
+    "message": "Segirt is not running and could not be started. Start the app and try again."
   },
-  "Approve_this_browser_in_the_Multron_Download_Manager_window_then_try_again": {
-    "message": "Approve this browser in the Multron Download Manager window, then try again."
+  "Approve_this_browser_in_the_Segirt_window_then_try_again": {
+    "message": "Approve this browser in the Segirt window, then try again."
   },
-  "Multron_Download_Manager_connection_request": {
-    "message": "Multron Download Manager: connection request"
+  "Segirt_connection_request": {
+    "message": "Segirt: connection request"
   },
   "The_app_rejected_the_download_HTTP_1": {
     "message": "The app rejected the download (HTTP $1)."
@@ -17,44 +17,44 @@
   "Nothing_to_download_was_found_on_this_page": {
     "message": "Nothing to download was found on this page."
   },
-  "Multron_Download_Manager_is_not_running_Start_the_app_and_try_again": {
-    "message": "Multron Download Manager is not running. Start the app and try again."
+  "Segirt_is_not_running_Start_the_app_and_try_again": {
+    "message": "Segirt is not running. Start the app and try again."
   },
-  "Download_link_with_Multron_Download_Manager": {
-    "message": "Download link with Multron Download Manager"
+  "Download_link_with_Segirt": {
+    "message": "Download link with Segirt"
   },
-  "Download_video_audio_from_link_with_Multron_Download_Manager": {
-    "message": "Download video/audio from link with Multron Download Manager"
+  "Download_video_audio_from_link_with_Segirt": {
+    "message": "Download video/audio from link with Segirt"
   },
-  "Download_this_media_with_Multron_Download_Manager": {
-    "message": "Download this media with Multron Download Manager"
+  "Download_this_media_with_Segirt": {
+    "message": "Download this media with Segirt"
   },
-  "Download_video_on_this_page_with_Multron_Download_Manager": {
-    "message": "Download video on this page with Multron Download Manager"
+  "Download_video_on_this_page_with_Segirt": {
+    "message": "Download video on this page with Segirt"
   },
-  "Download_all_from_this_page_with_Multron_Download_Manager": {
-    "message": "Download all from this page with Multron Download Manager…"
+  "Download_all_from_this_page_with_Segirt": {
+    "message": "Download all from this page with Segirt…"
   },
-  "Download_selected_link_with_Multron_Download_Manager": {
-    "message": "Download selected link with Multron Download Manager"
+  "Download_selected_link_with_Segirt": {
+    "message": "Download selected link with Segirt"
   },
   "The_selection_is_not_a_link": {
     "message": "The selection is not a link."
   },
-  "Approve_this_browser_in_the_Multron_Download_Manager_window_The_download_waits_until_then": {
-    "message": "Approve this browser in the Multron Download Manager window. The download waits until then."
+  "Approve_this_browser_in_the_Segirt_window_The_download_waits_until_then": {
+    "message": "Approve this browser in the Segirt window. The download waits until then."
   },
-  "Sent_to_Multron_Download_Manager": {
-    "message": "Sent to Multron Download Manager"
+  "Sent_to_Segirt": {
+    "message": "Sent to Segirt"
   },
-  "Multron_Download_Manager_did_not_accept_the_download": {
-    "message": "Multron Download Manager did not accept the download"
+  "Segirt_did_not_accept_the_download": {
+    "message": "Segirt did not accept the download"
   },
   "Save_videos_as_1": {
     "message": "Save videos as $1"
   },
-  "Use_the_video_format_set_in_Multron_Download_Manager": {
-    "message": "Use the video format set in Multron Download Manager"
+  "Use_the_video_format_set_in_Segirt": {
+    "message": "Use the video format set in Segirt"
   },
   "MP4_with_H_264_and_AAC_plays_everywhere_also_in_WhatsApp_and_on_older_phones_and_TVs_up_to_1080p_on_YouTube": {
     "message": "MP4 with H.264 and AAC: plays everywhere, also in WhatsApp and on older phones and TVs (up to 1080p on YouTube)"
@@ -77,17 +77,17 @@
   "Drag_to_move_double_click_to_put_it_back": {
     "message": "Drag to move · double-click to put it back"
   },
-  "Download_with_Multron_Download_Manager": {
-    "message": "Download with Multron Download Manager"
+  "Download_with_Segirt": {
+    "message": "Download with Segirt"
   },
-  "Hide_in_fullscreen_on_this_page_turn_it_off_everywhere_in_Multron_Download_Manager_Settings_Browser_Integration": {
-    "message": "Hide in fullscreen on this page (turn it off everywhere in Multron Download Manager: Settings → Browser Integration)"
+  "Hide_in_fullscreen_on_this_page_turn_it_off_everywhere_in_Segirt_Settings_Browser_Integration": {
+    "message": "Hide in fullscreen on this page (turn it off everywhere in Segirt: Settings → Browser Integration)"
   },
   "Hide_in_fullscreen_on_this_page": {
     "message": "Hide in fullscreen on this page"
   },
-  "Multron_Download_Manager_is_not_running_downloading_in_the_browser": {
-    "message": "Multron Download Manager is not running: downloading in the browser"
+  "Segirt_is_not_running_downloading_in_the_browser": {
+    "message": "Segirt is not running: downloading in the browser"
   },
   "Best_quality": {
     "message": "Best quality"
@@ -119,8 +119,8 @@
   "Sending": {
     "message": "Sending…"
   },
-  "Multron_Download_Manager_did_not_accept_it_check_the_app": {
-    "message": "Multron Download Manager did not accept it — check the app."
+  "Segirt_did_not_accept_it_check_the_app": {
+    "message": "Segirt did not accept it — check the app."
   },
   "This_page": {
     "message": "This page"
@@ -134,8 +134,8 @@
   "Collecting": {
     "message": "Collecting…"
   },
-  "Found_1_items_Pick_them_in_Multron": {
-    "message": "Found $1 items. Pick them in Multron."
+  "Found_1_items_Pick_them_in_Segirt": {
+    "message": "Found $1 items. Pick them in Segirt."
   },
   "Something_went_wrong": {
     "message": "Something went wrong."
@@ -152,8 +152,8 @@
   "Connected": {
     "message": "Connected ✓"
   },
-  "Approve_the_request_in_the_Multron_Download_Manager_window": {
-    "message": "Approve the request in the Multron Download Manager window."
+  "Approve_the_request_in_the_Segirt_window": {
+    "message": "Approve the request in the Segirt window."
   },
   "Checking": {
     "message": "Checking…"
@@ -161,8 +161,8 @@
   "Connect": {
     "message": "Connect"
   },
-  "Multron_Download_Manager_needs_access_to_websites_to_show_the_Download_video_button_and_take_over_downloads": {
-    "message": "Multron Download Manager needs access to websites to show the Download video button and take over downloads."
+  "Segirt_needs_access_to_websites_to_show_the_Download_video_button_and_take_over_downloads": {
+    "message": "Segirt needs access to websites to show the Download video button and take over downloads."
   },
   "Allow_on_all_sites": {
     "message": "Allow on all sites"
@@ -203,8 +203,8 @@
   "Take_over_browser_downloads": {
     "message": "Take over browser downloads"
   },
-  "Open_magnet_links_in_Multron_Download_Manager": {
-    "message": "Open magnet links in Multron Download Manager"
+  "Open_magnet_links_in_Segirt": {
+    "message": "Open magnet links in Segirt"
   },
   "Show_the_download_button_on_video_pages": {
     "message": "Show the download button on video pages"
@@ -231,7 +231,7 @@
     "message": "https://… or magnet:?…"
   },
   "extDescription": {
-    "message": "Send downloads, videos (YouTube, Reddit, Instagram, X, TikTok…), Google Drive / MEGA files and torrents to Multron Download Manager."
+    "message": "Send downloads, videos (YouTube, Reddit, Instagram, X, TikTok…), Google Drive / MEGA files and torrents to Segirt."
   },
   "Caught_on_this_page": {
     "message": "Caught on this page"
@@ -251,8 +251,8 @@
   "Theme": {
     "message": "Theme"
   },
-  "Follow_Multron": {
-    "message": "Follow Multron"
+  "Follow_Segirt": {
+    "message": "Follow Segirt"
   },
   "System": {
     "message": "System"
@@ -308,11 +308,8 @@
   "Solid": {
     "message": "Solid"
   },
-  "Torrent_with_Multron_Download_Manager": {
-    "message": "Torrent with Multron Download Manager"
-  },
-  "Download_with_Multron": {
-    "message": "Download with Multron"
+  "Torrent_with_Segirt": {
+    "message": "Torrent with Segirt"
   },
   "Watch_in_system_player": {
     "message": "Watch in system player"
@@ -347,8 +344,8 @@
   "This_torrent_has_several_videos_Choose_one": {
     "message": "This torrent has several videos. Choose one:"
   },
-  "Plays_while_it_downloads_Keep_Multron_Download_Manager_running": {
-    "message": "Plays while it downloads. Keep Multron Download Manager running."
+  "Plays_while_it_downloads_Keep_Segirt_running": {
+    "message": "Plays while it downloads. Keep Segirt running."
   },
   "Opened_in_your_media_player": {
     "message": "Opened in your media player."
@@ -356,13 +353,37 @@
   "No_app_is_set_to_open_m3u_playlists_Show_the_playlist_and_open_it_with_your_player_for_example_VLC": {
     "message": "No app is set to open .m3u playlists. Show the playlist and open it with your player, for example VLC."
   },
-  "The_file_downloads_while_it_plays_so_keep_Multron_Download_Manager_running": {
-    "message": "The file downloads while it plays, so keep Multron Download Manager running."
+  "The_file_downloads_while_it_plays_so_keep_Segirt_running": {
+    "message": "The file downloads while it plays, so keep Segirt running."
   },
   "Cancelled": {
     "message": "Cancelled."
   },
   "Your_browser_cannot_play_this_format_Open_it_in_the_system_player_instead": {
     "message": "Your browser cannot play this format. Open it in the system player instead."
+  },
+  "Pause_taking_over": {
+    "message": "Pause taking over"
+  },
+  "Not_paused": {
+    "message": "Not paused"
+  },
+  "For_15_minutes": {
+    "message": "For 15 minutes"
+  },
+  "For_1_hour": {
+    "message": "For 1 hour"
+  },
+  "Until_I_turn_it_back_on": {
+    "message": "Until I turn it back on"
+  },
+  "Paused_for_1_more_min": {
+    "message": "Paused for $1 more min"
+  },
+  "Never_take_over_from_this_site": {
+    "message": "Never take over from this site"
+  },
+  "Segirt_will_not_take_over_downloads_from_1": {
+    "message": "Segirt will not take over downloads from $1"
   }
 }

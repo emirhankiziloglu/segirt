@@ -40,7 +40,7 @@ function localize() {
 
 localize();
 
-MultronAppearance.watch((a) => {
+SegirtAppearance.watch((a) => {
   const root = document.documentElement;
   root.setAttribute('data-theme', a.theme);
   root.style.setProperty('--accent', a.accent);
@@ -49,10 +49,10 @@ MultronAppearance.watch((a) => {
 });
 
 async function loadAppearanceControls() {
-  const s = await chrome.storage.local.get(MultronAppearance.DEFAULTS).catch(() => MultronAppearance.DEFAULTS);
+  const s = await chrome.storage.local.get(SegirtAppearance.DEFAULTS).catch(() => SegirtAppearance.DEFAULTS);
   $('themeMode').value = s.themeMode;
   $('accentMode').value = s.accentMode;
-  $('accentCustom').value = MultronAppearance.HEX.test(s.accentCustom) ? s.accentCustom : '#2f8cf0';
+  $('accentCustom').value = SegirtAppearance.HEX.test(s.accentCustom) ? s.accentCustom : '#2f8cf0';
   $('overlayStyle').value = s.overlayStyle;
   $('accentCustom').hidden = s.accentMode !== 'custom';
 }
@@ -64,7 +64,7 @@ for (const id of ['themeMode', 'accentMode', 'overlayStyle']) {
 }
 $('accentCustom').addEventListener('input', () => {
   const value = $('accentCustom').value.toLowerCase();
-  if (MultronAppearance.HEX.test(value)) chrome.storage.local.set({ accentCustom: value }).catch(() => {});
+  if (SegirtAppearance.HEX.test(value)) chrome.storage.local.set({ accentCustom: value }).catch(() => {});
 });
 loadAppearanceControls();
 
@@ -147,6 +147,23 @@ async function loadOptions() {
   }
   $('skipDomains').value = s.skipDomains;
   $('skipDomains').addEventListener('change', () => chrome.storage.local.set({ skipDomains: $('skipDomains').value }));
+  const until = Number(s.pauseUntil) || 0;
+  const pause = $('pauseTakeover');
+  pause.value = until === -1 ? '-1' : '0';
+  if (until > Date.now()) {
+    const left = Math.max(1, Math.round((until - Date.now()) / 60000));
+    const opt = document.createElement('option');
+    opt.value = 'keep';
+    opt.textContent = tr('Paused for $1 more min', left);
+    pause.append(opt);
+    pause.value = 'keep';
+  }
+  pause.addEventListener('change', () => {
+    const v = pause.value;
+    if (v === 'keep') return;
+    const minutes = Number(v);
+    chrome.storage.local.set({ pauseUntil: minutes === -1 ? -1 : minutes > 0 ? Date.now() + minutes * 60000 : 0 });
+  });
   $('skipExtensions').value = s.skipExtensions || '';
   $('skipExtensions').addEventListener('change', () => chrome.storage.local.set({ skipExtensions: $('skipExtensions').value }));
 }
@@ -154,7 +171,7 @@ async function loadOptions() {
 async function sendDownload(payload) {
   msg(tr('Sending…'));
   const ok = await chrome.runtime.sendMessage({ type: 'download', payload });
-  msg(ok ? `${tr('Sent to Multron Download Manager')} ✓` : tr('Multron Download Manager did not accept it — check the app.'));
+  msg(ok ? `${tr('Sent to Segirt')} ✓` : tr('Segirt did not accept it — check the app.'));
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -167,6 +184,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     host = new URL(tab?.url || '').hostname.replace(/^www\./, '');
   } catch {
     host = '';
+  }
+  if (host) {
+    $('site-row').hidden = false;
+    $('skipSite').addEventListener('click', async () => {
+      const list = $('skipDomains').value.split(/[\s,]+/).filter(Boolean);
+      if (!list.includes(host)) list.push(host);
+      $('skipDomains').value = list.join(' ');
+      await chrome.storage.local.set({ skipDomains: $('skipDomains').value });
+      msg(tr('Segirt will not take over downloads from $1', host));
+    });
   }
   if (MEDIA.test(host)) {
     $('page-box').hidden = false;
@@ -203,7 +230,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     msg(pages ? tr('Scrolling and collecting…') : tr('Collecting…'));
     const r = await chrome.runtime.sendMessage({ type: 'grab-page', tabId: tab.id, pages });
     $('grab').disabled = false;
-    msg(r?.ok ? tr('Found $1 items. Pick them in Multron.', r.count) : r?.error ?? tr('Something went wrong.'));
+    msg(r?.ok ? tr('Found $1 items. Pick them in Segirt.', r.count) : r?.error ?? tr('Something went wrong.'));
   });
 
   $('send-link').addEventListener('click', () => {
@@ -224,9 +251,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   $('connect').addEventListener('click', async () => {
     const r = await chrome.runtime.sendMessage({ type: 'pair' });
-    msg(r?.paired ? tr('Connected ✓') : tr('Approve the request in the Multron Download Manager window.'));
+    msg(r?.paired ? tr('Connected ✓') : tr('Approve the request in the Segirt window.'));
     setTimeout(() => refreshStatus(true), 1500);
   });
 });
 
-MultronAppearance.watchDirection((rtl) => (document.documentElement.dir = rtl ? 'rtl' : 'ltr'));
+SegirtAppearance.watchDirection((rtl) => (document.documentElement.dir = rtl ? 'rtl' : 'ltr'));

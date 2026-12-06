@@ -39,7 +39,7 @@ function bytes(n) {
   return `${n.toFixed(i ? 1 : 0)} ${units[i]}`;
 }
 
-MultronAppearance.watch((a) => {
+SegirtAppearance.watch((a) => {
   const root = document.documentElement;
   root.setAttribute('data-theme', a.theme);
   root.style.setProperty('--accent', a.accent);
@@ -48,7 +48,7 @@ MultronAppearance.watch((a) => {
 });
 
 async function api(path, body) {
-  const { port } = await chrome.storage.local.get({ port: 6801 });
+  const { port } = await chrome.storage.local.get({ port: 6871 });
   const res = await fetch(`http://127.0.0.1:${port}/api/${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -61,7 +61,7 @@ async function api(path, body) {
   } catch {
     data = null;
   }
-  if (res.status === 401) throw new Error(tr('Approve this browser in the Multron Download Manager window, then try again.'));
+  if (res.status === 401) throw new Error(tr('Approve this browser in the Segirt window, then try again.'));
   if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   return data;
 }
@@ -103,8 +103,8 @@ async function restart(patch) {
 
 function render(v) {
   view = v;
-  $('title').textContent = v.title || 'Multron Download Manager';
-  document.title = v.title || 'Multron Download Manager';
+  $('title').textContent = v.title || 'Segirt';
+  document.title = v.title || 'Segirt';
   $('files').hidden = v.state !== 'choose';
   if (v.state === 'resolving') status(tr('Getting the torrent’s file list…'), { busy: true });
   else if (v.state === 'adding') status(tr('Preparing the file for playback…'), { busy: true });
@@ -128,7 +128,7 @@ function render(v) {
   } else if (v.state === 'ready') {
     done();
     if (v.mode === 'browser') {
-      status(tr('Plays while it downloads. Keep Multron Download Manager running.'));
+      status(tr('Plays while it downloads. Keep Segirt running.'));
       const video = $('video');
       if (video.dataset.src !== v.url) {
         video.dataset.src = v.url;
@@ -139,7 +139,7 @@ function render(v) {
       $('external').hidden = false;
     } else {
       status(v.opened ? tr('Opened in your media player.') : tr('No app is set to open .m3u playlists. Show the playlist and open it with your player, for example VLC.'), { bad: !v.opened });
-      $('note').textContent = tr('The file downloads while it plays, so keep Multron Download Manager running.');
+      $('note').textContent = tr('The file downloads while it plays, so keep Segirt running.');
       $('note').hidden = false;
       if (v.opened) setTimeout(() => window.close(), 5000);
     }
@@ -159,7 +159,7 @@ function poll() {
     try {
       render(await api(`play/${id}`));
     } catch (e) {
-      status(e.message || tr('Multron Download Manager is not running and could not be started. Start the app and try again.'), { bad: true });
+      status(e.message || tr('Segirt is not running and could not be started. Start the app and try again.'), { bad: true });
       done();
       return;
     }
@@ -230,4 +230,4 @@ if (!id) {
     });
 }
 
-MultronAppearance.watchDirection((rtl) => (document.documentElement.dir = rtl ? 'rtl' : 'ltr'));
+SegirtAppearance.watchDirection((rtl) => (document.documentElement.dir = rtl ? 'rtl' : 'ltr'));

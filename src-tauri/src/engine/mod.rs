@@ -468,7 +468,42 @@ pub trait ChunkTransform: Send + Sync {
 
 pub const APP_USER_AGENT: &str = concat!("Segirt/", env!("CARGO_PKG_VERSION"));
 
+/// True when `next` is another origin than `first` (host, port or scheme differ),
+/// the same rule reqwest uses to drop credentials on redirects.
+pub fn cross_origin(first: &str, next: &str) -> bool {
+    match (url::Url::parse(first), url::Url::parse(next)) {
+        (Ok(a), Ok(b)) => {
+            a.host_str() != b.host_str()
+                || a.port_or_known_default() != b.port_or_known_default()
+                || a.scheme() != b.scheme()
+        }
+        _ => true,
+    }
+}
+
+/// Browser cookies and logins belong to the origin they were given for. Segment
+/// requests go straight to the redirect target, so drop them when it is another origin.
+pub fn keep_credentials_on_origin(headers: &mut HeaderMap, first: &str, next: &str) {
+    if cross_origin(first, next) {
+        headers.remove(reqwest::header::COOKIE);
+        headers.remove(reqwest::header::AUTHORIZATION);
+        headers.remove(reqwest::header::PROXY_AUTHORIZATION);
+    }
+}
+
 pub async fn probe_with_fallback(
+    client: &Client,
+    url: &str,
+    headers: &mut HeaderMap,
+) -> Result<ProbeResult> {
+    let result = probe_with_fallback_inner(client, url, headers).await;
+    if let Ok(p) = &result {
+        keep_credentials_on_origin(headers, url, &p.final_url);
+    }
+    result
+}
+
+async fn probe_with_fallback_inner(
     client: &Client,
     url: &str,
     headers: &mut HeaderMap,
@@ -1980,5 +2015,36 @@ pub(crate) mod tests {
             "segmented and single downloads differ"
         );
         println!("sha256 {}", results[0]);
+    }
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn drops_credentials_for_another_origin_only() {
+        let full = || {
+            let mut h = HeaderMap::new();
+            h.insert(reqwest::header::COOKIE, "sid=1".parse().unwrap());
+            h.insert(reqwest::header::AUTHORIZATION, "Basic eA==".parse().unwrap());
+            h.insert(reqwest::header::REFERER, "https://a.example/".parse().unwrap());
+            h
+        };
+        let mut same = full();
+        keep_credentials_on_origin(&mut same, "https://a.example/f?x=1", "https://a.example/cdn/f");
+        assert!(same.contains_key(reqwest::header::COOKIE));
+        assert!(same.contains_key(reqwest::header::AUTHORIZATION));
+        for other in [
+            "https://cdn.example/f",
+            "http://a.example/f",
+            "https://a.example:8443/f",
+        ] {
+            let mut h = full();
+            keep_credentials_on_origin(&mut h, "https://a.example/f", other);
+            assert!(!h.contains_key(reqwest::header::COOKIE), "{other}");
+            assert!(!h.contains_key(reqwest::header::AUTHORIZATION), "{other}");
+            assert!(h.contains_key(reqwest::header::REFERER));
+        }
     }
 }

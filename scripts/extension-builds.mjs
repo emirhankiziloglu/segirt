@@ -38,7 +38,7 @@ delete manifest.key;
 manifest.background = { scripts: [manifest.background?.service_worker ?? 'background.js'] };
 manifest.browser_specific_settings = {
   gecko: {
-    id: 'multron-dm@multron.community',
+    id: 'segirt@segirt.app',
     strict_min_version: '121.0',
     data_collection_permissions: { required: ['none'] }
   }

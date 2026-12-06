@@ -1,6 +1,6 @@
 
 const DEFAULTS = {
-  port: 6801,
+  port: 6871,
   intercept: true,
   minSizeKB: 0,
   sendCookies: true,
@@ -11,8 +11,15 @@ const DEFAULTS = {
   siteOptions: true,
   interceptMagnets: true,
   skipDomains: '',
-  skipExtensions: ''
+  skipExtensions: '',
+  // 0 = take over normally; a timestamp = paused until then; -1 = paused until turned back on
+  pauseUntil: 0
 };
+
+function takeoverPaused(s) {
+  const until = Number(s.pauseUntil) || 0;
+  return until === -1 || until > Date.now();
+}
 
 const MEDIA_HOSTS = [
   'youtube.com', 'youtu.be', 'music.youtube.com', 'reddit.com', 'redd.it', 'instagram.com',
@@ -21,7 +28,7 @@ const MEDIA_HOSTS = [
   'threads.net', 'kick.com', 'pinterest.com', 'bandcamp.com'
 ];
 
-const NATIVE_HOST = 'com.multron.downloadmanager';
+const NATIVE_HOST = 'com.segirt.downloadmanager';
 const ownDownloads = new Set();
 let launching = null;
 let pingCache = { at: 0, value: null };
@@ -367,7 +374,7 @@ function extensionOf(name) {
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
 }
 
-function notify(message, title = 'Multron Download Manager') {
+function notify(message, title = 'Segirt') {
   chrome.notifications
     .create({ type: 'basic', iconUrl: 'icons/icon128.png', title, message })
     .catch(() => {});
@@ -411,11 +418,11 @@ async function send(req) {
     await ensureRunning();
     r = await call('download', body, 15000);
   } catch {
-    notify(tr('Multron Download Manager is not running and could not be started. Start the app and try again.'));
+    notify(tr('Segirt is not running and could not be started. Start the app and try again.'));
     return false;
   }
   if (r.status === 401) {
-    notify(tr('Approve this browser in the Multron Download Manager window, then try again.'), tr('Multron Download Manager: connection request'));
+    notify(tr('Approve this browser in the Segirt window, then try again.'), tr('Segirt: connection request'));
     forgetPing();
     return false;
   }
@@ -451,12 +458,12 @@ async function grabPage(tabId, pages = 0) {
     await ensureRunning();
     r = await call('batch', body, 15000);
   } catch {
-    notify(tr('Multron Download Manager is not running. Start the app and try again.'));
-    return { error: 'Multron Download Manager is not running.' };
+    notify(tr('Segirt is not running. Start the app and try again.'));
+    return { error: 'Segirt is not running.' };
   }
   if (r.status === 401) {
-    notify(tr('Approve this browser in the Multron Download Manager window, then try again.'), tr('Multron Download Manager: connection request'));
-    return { error: 'Approve this browser in Multron Download Manager first.' };
+    notify(tr('Approve this browser in the Segirt window, then try again.'), tr('Segirt: connection request'));
+    return { error: 'Approve this browser in Segirt first.' };
   }
   if (!r.ok) return { error: r.data?.error ?? `HTTP ${r.status}` };
   return { ok: true, count: page.items.length };
@@ -465,17 +472,17 @@ async function grabPage(tabId, pages = 0) {
 function createMenus() {
   chrome.contextMenus.removeAll(() => {
     const add = (id, title, contexts) => chrome.contextMenus.create({ id, title, contexts });
-    add('multron-link', tr('Download link with Multron Download Manager'), ['link']);
-    add('multron-link-media', tr('Download video/audio from link with Multron Download Manager'), ['link']);
-    add('multron-media', tr('Download this media with Multron Download Manager'), ['video', 'audio', 'image']);
-    add('multron-page', tr('Download video on this page with Multron Download Manager'), ['page']);
-    add('multron-grab', tr('Download all from this page with Multron Download Manager…'), ['page']);
-    add('multron-selection', tr('Download selected link with Multron Download Manager'), ['selection']);
-    add('multron-torrent', tr('Torrent with Multron Download Manager'), ['link']);
-    const child = (id, title) => chrome.contextMenus.create({ id, title, contexts: ['link'], parentId: 'multron-torrent' });
-    child('multron-torrent-download', tr('Download with Multron'));
-    child('multron-torrent-system', tr('Watch in system player'));
-    child('multron-torrent-browser', tr('Watch in browser'));
+    add('segirt-link', tr('Download link with Segirt'), ['link']);
+    add('segirt-link-media', tr('Download video/audio from link with Segirt'), ['link']);
+    add('segirt-media', tr('Download this media with Segirt'), ['video', 'audio', 'image']);
+    add('segirt-page', tr('Download video on this page with Segirt'), ['page']);
+    add('segirt-grab', tr('Download all from this page with Segirt…'), ['page']);
+    add('segirt-selection', tr('Download selected link with Segirt'), ['selection']);
+    add('segirt-torrent', tr('Torrent with Segirt'), ['link']);
+    const child = (id, title) => chrome.contextMenus.create({ id, title, contexts: ['link'], parentId: 'segirt-torrent' });
+    child('segirt-torrent-download', tr('Download with Segirt'));
+    child('segirt-torrent-system', tr('Watch in system player'));
+    child('segirt-torrent-browser', tr('Watch in browser'));
   });
 }
 
@@ -497,13 +504,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const page = info.pageUrl || tab?.url || '';
   const title = tab?.title || null;
   switch (info.menuItemId) {
-    case 'multron-link':
+    case 'segirt-link':
       await send({ url: info.linkUrl, kind: 'auto', referrer: page });
       break;
-    case 'multron-link-media':
+    case 'segirt-link-media':
       await send({ url: info.linkUrl, kind: 'media', referrer: page });
       break;
-    case 'multron-media': {
+    case 'segirt-media': {
       const src = info.srcUrl || '';
       if (!src || src.startsWith('blob:') || src.startsWith('data:')) {
         await send({ url: page, kind: 'media', pageTitle: title, referrer: page });
@@ -512,23 +519,23 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
       }
       break;
     }
-    case 'multron-page':
+    case 'segirt-page':
       await send({ url: page, kind: 'media', pageTitle: title, referrer: page });
       break;
-    case 'multron-grab':
+    case 'segirt-grab':
       if (tab?.id !== undefined) await grabPage(tab.id, 0);
       break;
-    case 'multron-torrent-download':
+    case 'segirt-torrent-download':
       if (isTorrentLink(info.linkUrl)) await send({ url: info.linkUrl, kind: 'torrent', referrer: page });
       else notify(tr('This link is not a magnet or torrent link.'));
       break;
-    case 'multron-torrent-system':
+    case 'segirt-torrent-system':
       await watchTorrent(info.linkUrl, 'system', page, info.selectionText || null);
       break;
-    case 'multron-torrent-browser':
+    case 'segirt-torrent-browser':
       await watchTorrent(info.linkUrl, 'browser', page, info.selectionText || null);
       break;
-    case 'multron-selection': {
+    case 'segirt-selection': {
       const text = (info.selectionText || '').trim();
       if (/^(https?:\/\/|magnet:)/i.test(text)) await send({ url: text, kind: 'auto', referrer: page });
       else notify(tr('The selection is not a link.'));
@@ -653,7 +660,7 @@ async function siteTab(origin, open) {
 
 async function askTab(tabId, job) {
   try {
-    return await chrome.tabs.sendMessage(tabId, { type: 'multron-fetch', url: job.url });
+    return await chrome.tabs.sendMessage(tabId, { type: 'segirt-fetch', url: job.url });
   } catch {
     return null;
   }
@@ -723,15 +730,15 @@ function syncBrowserJobs(value) {
   if (wanted === jobsWanted && (!wanted || jobsPolling)) return;
   jobsWanted = wanted;
   if (jobsWanted) {
-    chrome.alarms?.create('multron-jobs', { periodInMinutes: 1 });
+    chrome.alarms?.create('segirt-jobs', { periodInMinutes: 1 });
     pollJobs();
   } else {
-    chrome.alarms?.clear('multron-jobs');
+    chrome.alarms?.clear('segirt-jobs');
   }
 }
 
 chrome.alarms?.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'multron-jobs') ping(true).catch(() => {});
+  if (alarm.name === 'segirt-jobs') ping(true).catch(() => {});
 });
 
 function isOwnStream(url) {
@@ -782,11 +789,11 @@ async function watchTorrent(url, mode, page, title) {
     await ensureRunning();
     r = await call('play', body, 15000);
   } catch {
-    notify(tr('Multron Download Manager is not running and could not be started. Start the app and try again.'));
+    notify(tr('Segirt is not running and could not be started. Start the app and try again.'));
     return;
   }
   if (r.status === 401) {
-    notify(tr('Approve this browser in the Multron Download Manager window, then try again.'), tr('Multron Download Manager: connection request'));
+    notify(tr('Approve this browser in the Segirt window, then try again.'), tr('Segirt: connection request'));
     await ping(true);
     return;
   }
@@ -804,7 +811,7 @@ async function watchTorrent(url, mode, page, title) {
 async function takeOver(item, url, giveBack) {
   if (isOwnStream(url)) return giveBack();
   const s = await settings();
-  if (!s.intercept) return giveBack();
+  if (!s.intercept || takeoverPaused(s)) return giveBack();
   const host = hostOf(url);
   const skip = s.skipDomains
     .split(/[\s,]+/)
@@ -820,19 +827,23 @@ async function takeOver(item, url, giveBack) {
   const size = item.totalBytes > 0 ? item.totalBytes : item.fileSize;
   if (s.minSizeKB > 0 && size > 0 && size < s.minSizeKB * 1024) return giveBack();
 
+  // Hold the browser download while Segirt decides. It is only cancelled after
+  // Segirt accepts the job; on any failure the browser simply carries on, with its
+  // own cookies, POST body and session intact.
+  chrome.downloads.pause(item.id).catch(() => {});
+  const handBack = () => {
+    chrome.downloads.resume(item.id).catch(() => {});
+    giveBack();
+  };
+
   const info = await ensureRunning();
-  if (!info) return giveBack();
+  if (!info) return handBack();
   if (!info.paired) {
     call('pair', {}, 4000).catch(() => {});
-    notify(tr('Approve this browser in the Multron Download Manager window. The download waits until then.'), tr('Multron Download Manager: connection request'));
-    if (!(await waitForApproval(60000))) return giveBack();
+    notify(tr('Approve this browser in the Segirt window. The download waits until then.'), tr('Segirt: connection request'));
+    if (!(await waitForApproval(60000))) return handBack();
   }
 
-  try {
-    await chrome.downloads.cancel(item.id);
-    await chrome.downloads.erase({ id: item.id });
-  } catch {
-  }
   const filename = item.filename ? item.filename.split(/[\\/]/).pop() : null;
   const ok = await send({
     url,
@@ -842,9 +853,16 @@ async function takeOver(item, url, giveBack) {
     total: item.totalBytes > 0 ? item.totalBytes : null,
     browserFallback: true
   });
-  if (ok !== true) {
-    ownDownloads.add(url);
-    chrome.downloads.download({ url }).catch(() => ownDownloads.delete(url));
+  if (ok !== true) return handBack();
+  try {
+    await chrome.downloads.cancel(item.id);
+    await chrome.downloads.erase({ id: item.id });
+  } catch {
+  }
+  // Release a pending onDeterminingFilename callback; the item is already gone.
+  try {
+    giveBack();
+  } catch {
   }
 }
 
@@ -1018,9 +1036,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   return true;
 });
 
-chrome.alarms?.create('multron-ping', { periodInMinutes: 0.5 });
+chrome.alarms?.create('segirt-ping', { periodInMinutes: 0.5 });
 chrome.alarms?.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'multron-ping') ping(true);
+  if (alarm.name === 'segirt-ping') ping(true);
 });
 
 createMenus();

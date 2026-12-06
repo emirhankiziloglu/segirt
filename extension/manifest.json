@@ -4,8 +4,7 @@
   "default_locale": "en",
   "version": "1.1.0",
   "description": "__MSG_extDescription__",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA/Us+MlTZcsvlpmmW2yLzhrRJSMp0jQrGyaIzSHt9fOPhE5Fla0cNEOJQ0sXcQhNQarNnzBQRBukOyAR7Xp1cAzWkTmfA+tx527Zc1oelzkyAj3pBe5sR91VlPpGK3TVVOdwL6JnKtgIN4JILRszm1gcZYpvDu5qZGHCz3zLZU2rHYOdvCZvh+kyIEY1oAF0d8VH1a1cHpm6Fhf82BXNeIunDZOMD7kr2zmeFFl9Bnptfxp2kR0X6PLnthftGRbetDrz0/9CoCDVyYvwn1yEu1Dma/xVL3O8HKCesHZGNrIrSk70EFoXkp88xT5eWcHE9lyiiVUALhomFCZ8DdgS7WwIDAQAB",
-  "homepage_url": "https://github.com/Multron-Community/Multron-Download-Manager",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzkDNz3wEsr6PlGbQ8xKPuA2xDJJYVwvoy0/CSSQjAXu6KCXbJUiaOIpxYnnURJ8I9UOHwBZ8k7UO//2r2/ORCXpb94h5tPGHT/tDAW9cxdiZ5FAO/9d6BieoHd71O499/h0foB+Oruzxfcysa/9A4k99a7rdnNsjhWZ/ivAIPyRQzg1BCFlHsXD+C25HjmGCD77k1fYXKj6BAQADwOY9OrY+FILsLQcTFASacg8JI7Fu/qO8FwA5Zrzb9LZ+uf5bJ0xcCHg/Q1goRTuEc3X3eaW+MrTduzMGHqwfgtEMBWQu4JWDo16JnFslN1JictYGL4klqhTv8o8sf4C+xm3+oQIDAQAB",
   "permissions": [
     "contextMenus",
     "downloads",
@@ -40,7 +39,7 @@
     }
   ],
   "action": {
-    "default_title": "Multron Download Manager",
+    "default_title": "Segirt",
     "default_popup": "popup.html",
     "default_icon": {
       "32": "icons/icon32.png",

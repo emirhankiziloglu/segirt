@@ -1,15 +1,15 @@
 {
   "extName": {
-    "message": "Multron Download Manager"
+    "message": "Segirt"
   },
-  "Multron_Download_Manager_is_not_running_and_could_not_be_started_Start_the_app_and_try_again": {
-    "message": "Multron Download Manager çalışmıyor ve başlatılamadı. Uygulamayı başlatıp tekrar deneyin."
+  "Segirt_is_not_running_and_could_not_be_started_Start_the_app_and_try_again": {
+    "message": "Segirt çalışmıyor ve başlatılamadı. Uygulamayı başlatıp tekrar deneyin."
   },
-  "Approve_this_browser_in_the_Multron_Download_Manager_window_then_try_again": {
-    "message": "Bu tarayıcıyı Multron Download Manager penceresinde onaylayın, sonra tekrar deneyin."
+  "Approve_this_browser_in_the_Segirt_window_then_try_again": {
+    "message": "Bu tarayıcıyı Segirt penceresinde onaylayın, sonra tekrar deneyin."
   },
-  "Multron_Download_Manager_connection_request": {
-    "message": "Multron Download Manager: bağlantı isteği"
+  "Segirt_connection_request": {
+    "message": "Segirt: bağlantı isteği"
   },
   "The_app_rejected_the_download_HTTP_1": {
     "message": "Uygulama indirmeyi reddetti (HTTP $1)."
@@ -17,44 +17,44 @@
   "Nothing_to_download_was_found_on_this_page": {
     "message": "Bu sayfada indirilecek bir şey bulunamadı."
   },
-  "Multron_Download_Manager_is_not_running_Start_the_app_and_try_again": {
-    "message": "Multron Download Manager çalışmıyor. Uygulamayı başlatıp tekrar deneyin."
+  "Segirt_is_not_running_Start_the_app_and_try_again": {
+    "message": "Segirt çalışmıyor. Uygulamayı başlatıp tekrar deneyin."
   },
-  "Download_link_with_Multron_Download_Manager": {
-    "message": "Bağlantıyı Multron Download Manager ile indir"
+  "Download_link_with_Segirt": {
+    "message": "Segirt ile indir"
   },
-  "Download_video_audio_from_link_with_Multron_Download_Manager": {
-    "message": "Bağlantıdaki videoyu/sesi Multron Download Manager ile indir"
+  "Download_video_audio_from_link_with_Segirt": {
+    "message": "Bağlantıdaki videoyu/sesi Segirt ile indir"
   },
-  "Download_this_media_with_Multron_Download_Manager": {
-    "message": "Bu medyayı Multron Download Manager ile indir"
+  "Download_this_media_with_Segirt": {
+    "message": "Bu medyayı Segirt ile indir"
   },
-  "Download_video_on_this_page_with_Multron_Download_Manager": {
-    "message": "Bu sayfadaki videoyu Multron Download Manager ile indir"
+  "Download_video_on_this_page_with_Segirt": {
+    "message": "Bu sayfadaki videoyu Segirt ile indir"
   },
-  "Download_all_from_this_page_with_Multron_Download_Manager": {
-    "message": "Bu sayfadakilerin hepsini Multron Download Manager ile indir…"
+  "Download_all_from_this_page_with_Segirt": {
+    "message": "Bu sayfadakilerin hepsini Segirt ile indir…"
   },
-  "Download_selected_link_with_Multron_Download_Manager": {
-    "message": "Seçili bağlantıyı Multron Download Manager ile indir"
+  "Download_selected_link_with_Segirt": {
+    "message": "Seçili bağlantıyı Segirt ile indir"
   },
   "The_selection_is_not_a_link": {
     "message": "Seçim bir bağlantı değil."
   },
-  "Approve_this_browser_in_the_Multron_Download_Manager_window_The_download_waits_until_then": {
-    "message": "Bu tarayıcıyı Multron Download Manager penceresinde onaylayın. İndirme o zamana kadar bekler."
+  "Approve_this_browser_in_the_Segirt_window_The_download_waits_until_then": {
+    "message": "Bu tarayıcıyı Segirt penceresinde onaylayın. İndirme o zamana kadar bekler."
   },
-  "Sent_to_Multron_Download_Manager": {
-    "message": "Multron Download Manager'a gönderildi"
+  "Sent_to_Segirt": {
+    "message": "Segirt'e gönderildi"
   },
-  "Multron_Download_Manager_did_not_accept_the_download": {
-    "message": "Multron Download Manager indirmeyi kabul etmedi"
+  "Segirt_did_not_accept_the_download": {
+    "message": "Segirt indirmeyi kabul etmedi"
   },
   "Save_videos_as_1": {
     "message": "Videoları $1 olarak kaydet"
   },
-  "Use_the_video_format_set_in_Multron_Download_Manager": {
-    "message": "Multron Download Manager'da ayarlı video biçimini kullan"
+  "Use_the_video_format_set_in_Segirt": {
+    "message": "Segirt'te ayarlı video biçimini kullan"
   },
   "MP4_with_H_264_and_AAC_plays_everywhere_also_in_WhatsApp_and_on_older_phones_and_TVs_up_to_1080p_on_YouTube": {
     "message": "H.264 ve AAC ile MP4: her yerde açılır, WhatsApp'ta ve eski telefon ve televizyonlarda da (YouTube'da en fazla 1080p)"
@@ -77,17 +77,17 @@
   "Drag_to_move_double_click_to_put_it_back": {
     "message": "Taşımak için sürükleyin · yerine koymak için çift tıklayın"
   },
-  "Download_with_Multron_Download_Manager": {
-    "message": "Multron Download Manager ile indir"
+  "Download_with_Segirt": {
+    "message": "Segirt ile indir"
   },
-  "Hide_in_fullscreen_on_this_page_turn_it_off_everywhere_in_Multron_Download_Manager_Settings_Browser_Integration": {
-    "message": "Bu sayfada tam ekranda gizle (her yerde kapatmak için Multron Download Manager: Ayarlar → Tarayıcı Entegrasyonu)"
+  "Hide_in_fullscreen_on_this_page_turn_it_off_everywhere_in_Segirt_Settings_Browser_Integration": {
+    "message": "Bu sayfada tam ekranda gizle (her yerde kapatmak için Segirt: Ayarlar → Tarayıcı Entegrasyonu)"
   },
   "Hide_in_fullscreen_on_this_page": {
     "message": "Bu sayfada tam ekranda gizle"
   },
-  "Multron_Download_Manager_is_not_running_downloading_in_the_browser": {
-    "message": "Multron Download Manager çalışmıyor: tarayıcıda indiriliyor"
+  "Segirt_is_not_running_downloading_in_the_browser": {
+    "message": "Segirt çalışmıyor: tarayıcıda indiriliyor"
   },
   "Best_quality": {
     "message": "En iyi kalite"
@@ -119,8 +119,8 @@
   "Sending": {
     "message": "Gönderiliyor…"
   },
-  "Multron_Download_Manager_did_not_accept_it_check_the_app": {
-    "message": "Multron Download Manager kabul etmedi — uygulamayı kontrol edin."
+  "Segirt_did_not_accept_it_check_the_app": {
+    "message": "Segirt kabul etmedi — uygulamayı kontrol edin."
   },
   "This_page": {
     "message": "Bu sayfa"
@@ -134,8 +134,8 @@
   "Collecting": {
     "message": "Toplanıyor…"
   },
-  "Found_1_items_Pick_them_in_Multron": {
-    "message": "$1 öğe bulundu. Multron'da seçin."
+  "Found_1_items_Pick_them_in_Segirt": {
+    "message": "$1 öğe bulundu. Segirt'te seçin."
   },
   "Something_went_wrong": {
     "message": "Bir şeyler ters gitti."
@@ -152,8 +152,8 @@
   "Connected": {
     "message": "Bağlandı ✓"
   },
-  "Approve_the_request_in_the_Multron_Download_Manager_window": {
-    "message": "İsteği Multron Download Manager penceresinde onaylayın."
+  "Approve_the_request_in_the_Segirt_window": {
+    "message": "İsteği Segirt penceresinde onaylayın."
   },
   "Checking": {
     "message": "Kontrol ediliyor…"
@@ -161,8 +161,8 @@
   "Connect": {
     "message": "Bağlan"
   },
-  "Multron_Download_Manager_needs_access_to_websites_to_show_the_Download_video_button_and_take_over_downloads": {
-    "message": "Multron Download Manager, Videoyu indir butonunu göstermek ve indirmeleri devralmak için web sitelerine erişime ihtiyaç duyar."
+  "Segirt_needs_access_to_websites_to_show_the_Download_video_button_and_take_over_downloads": {
+    "message": "Segirt, Videoyu indir butonunu göstermek ve indirmeleri devralmak için web sitelerine erişime ihtiyaç duyar."
   },
   "Allow_on_all_sites": {
     "message": "Tüm sitelerde izin ver"
@@ -203,8 +203,8 @@
   "Take_over_browser_downloads": {
     "message": "Tarayıcı indirmelerini devral"
   },
-  "Open_magnet_links_in_Multron_Download_Manager": {
-    "message": "Magnet bağlantılarını Multron Download Manager'da aç"
+  "Open_magnet_links_in_Segirt": {
+    "message": "Magnet bağlantılarını Segirt'te aç"
   },
   "Show_the_download_button_on_video_pages": {
     "message": "Video sayfalarında indirme butonunu göster"
@@ -231,7 +231,7 @@
     "message": "https://… veya magnet:?…"
   },
   "extDescription": {
-    "message": "İndirmeleri, videoları (YouTube, Reddit, Instagram, X, TikTok…), Google Drive / MEGA dosyalarını ve torrentleri Multron Download Manager'a gönderin."
+    "message": "İndirmeleri, videoları (YouTube, Reddit, Instagram, X, TikTok…), Google Drive / MEGA dosyalarını ve torrentleri Segirt'e gönderin."
   },
   "Caught_on_this_page": {
     "message": "Bu sayfada yakalananlar"
@@ -251,8 +251,8 @@
   "Theme": {
     "message": "Tema"
   },
-  "Follow_Multron": {
-    "message": "Multron'u Takip Et"
+  "Follow_Segirt": {
+    "message": "Segirt'i Takip Et"
   },
   "System": {
     "message": "Sistem"
@@ -308,11 +308,8 @@
   "Solid": {
     "message": "Düz"
   },
-  "Torrent_with_Multron_Download_Manager": {
-    "message": "Multron Download Manager ile torrent"
-  },
-  "Download_with_Multron": {
-    "message": "Multron ile indir"
+  "Torrent_with_Segirt": {
+    "message": "Segirt ile torrent"
   },
   "Watch_in_system_player": {
     "message": "Sistem oynatıcısında izle"
@@ -347,8 +344,8 @@
   "This_torrent_has_several_videos_Choose_one": {
     "message": "Bu torrent birkaç video içeriyor. Birini seçin:"
   },
-  "Plays_while_it_downloads_Keep_Multron_Download_Manager_running": {
-    "message": "İndirme sırasında oynatır. Multron Download Manager'ı çalışır durumda tutun."
+  "Plays_while_it_downloads_Keep_Segirt_running": {
+    "message": "İndirme sırasında oynatır. Segirt'i çalışır durumda tutun."
   },
   "Opened_in_your_media_player": {
     "message": "Medya oynatıcınızda açılır."
@@ -356,13 +353,37 @@
   "No_app_is_set_to_open_m3u_playlists_Show_the_playlist_and_open_it_with_your_player_for_example_VLC": {
     "message": ".m3u çalma listelerini açacak bir uygulama ayarlanmamıştır. Çalma listesini görüntüleyin ve örneğin VLC gibi kendi oynatıcınızla açın."
   },
-  "The_file_downloads_while_it_plays_so_keep_Multron_Download_Manager_running": {
-    "message": "Dosya oynatılırken indirilmeye devam eder, bu nedenle Multron Download Manager uygulamasını çalışır durumda tutun."
+  "The_file_downloads_while_it_plays_so_keep_Segirt_running": {
+    "message": "Dosya oynatılırken indirilmeye devam eder, bu nedenle Segirt uygulamasını çalışır durumda tutun."
   },
   "Cancelled": {
     "message": "İptal edildi."
   },
   "Your_browser_cannot_play_this_format_Open_it_in_the_system_player_instead": {
     "message": "Tarayıcınız bu formatı oynatamaz. Bunun yerine sistem oynatıcısında açın."
+  },
+  "Pause_taking_over": {
+    "message": "Devralmayı duraklat"
+  },
+  "Not_paused": {
+    "message": "Duraklatılmadı"
+  },
+  "For_15_minutes": {
+    "message": "15 dakika"
+  },
+  "For_1_hour": {
+    "message": "1 saat"
+  },
+  "Until_I_turn_it_back_on": {
+    "message": "Ben açana kadar"
+  },
+  "Paused_for_1_more_min": {
+    "message": "$1 dakika daha duraklatıldı"
+  },
+  "Never_take_over_from_this_site": {
+    "message": "Bu siteden hiç devralma"
+  },
+  "Segirt_will_not_take_over_downloads_from_1": {
+    "message": "Segirt artık $1 indirmelerini devralmayacak"
   }
 }
