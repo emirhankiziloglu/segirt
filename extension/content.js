@@ -490,19 +490,61 @@
     for (const render of streamMenus) render();
   }
 
-  function bestStream() {
-    const manifest = caughtStreams.find((s) => s.kind === 'hls') || caughtStreams.find((s) => s.kind === 'dash');
-    if (manifest) return manifest;
-    return caughtStreams.filter((s) => s.kind === 'file').sort((a, b) => (b.size || 0) - (a.size || 0))[0] || null;
+  function bestStream(framesFirst = false) {
+    const pick = (list) => {
+      const manifest = list.find((s) => s.kind === 'hls') || list.find((s) => s.kind === 'dash');
+      if (manifest) return manifest;
+      return list.filter((s) => s.kind === 'file').sort((a, b) => (b.size || 0) - (a.size || 0))[0] || null;
+    };
+    return (framesFirst && pick(caughtStreams.filter((s) => s.frame))) || pick(caughtStreams);
   }
 
   function streamItem(stream) {
     const title = meta('og:title') || document.title;
-    if (stream.kind === 'file') return { url: stream.url, kind: 'auto', mediaType: 'video', name: title || stream.name, thumbnail: meta('og:image') };
-    return { url: stream.url, kind: 'media', mediaType: 'video', name: title, thumbnail: meta('og:image'), stream: true };
+    const referrer = stream.referrer || undefined;
+    if (stream.kind === 'file') return { url: stream.url, kind: 'auto', mediaType: 'video', name: title || stream.name, thumbnail: meta('og:image'), referrer };
+    return { url: stream.url, kind: 'media', mediaType: 'video', name: title, thumbnail: meta('og:image'), stream: true, referrer };
+  }
+
+  // players embedded from another site (a frame) are out of reach of this script: the button goes on the frame,
+  // once a video stream was caught from inside it, or straight away for well-known embeds
+  const EMBEDS = /^https?:\/\/(www\.)?(youtube(-nocookie)?\.com\/embed\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|geo\.dailymotion\.com\/player|streamable\.com\/[eo]\/|ok\.ru\/videoembed\/|rumble\.com\/embed\/|player\.twitch\.tv\/)/i;
+  const pageFrames = document.getElementsByTagName('iframe');
+  const originOf = (url) => {
+    try {
+      return new URL(url, location.href).origin;
+    } catch {
+      return '';
+    }
+  };
+
+  function playerFrame() {
+    if (!pageFrames.length) return null;
+    askStreams();
+    const origins = new Set(caughtStreams.filter((s) => s.frame).map((s) => originOf(s.referrer || '')));
+    let best = null;
+    let bestScore = 0;
+    for (const frame of pageFrames) {
+      const src = frame.src || '';
+      const fromPlayer = origins.has(originOf(src));
+      if (!origins.size && !EMBEDS.test(src)) continue;
+      const r = visibleRect(frame);
+      if (!r || r.width < 320 || r.height < 180) continue;
+      const score = r.width * r.height * (fromPlayer || EMBEDS.test(src) ? 4 : 1);
+      if (score > bestScore) {
+        best = frame;
+        bestScore = score;
+      }
+    }
+    return best;
   }
 
   function videoItem(el) {
+    if (el.tagName === 'IFRAME') {
+      const caught = bestStream(true);
+      if (caught) return streamItem(caught);
+      return { url: el.src, kind: 'media', mediaType: 'video', name: meta('og:title') || document.title, thumbnail: meta('og:image'), referrer: location.href };
+    }
     const story = storyItem(el);
     if (story) return story;
     if (on('youtube.com', 'youtu.be')) {
@@ -608,8 +650,8 @@
       audioUrl: item.audioUrl || undefined,
       pageTitle: resolveName(item),
       thumbnail: item.thumbnail || meta('og:image'),
-      referrer: location.href,
-      stream: item.stream || undefined
+      stream: item.stream || undefined,
+      referrer: item.referrer || location.href
     });
   }
 
@@ -885,8 +927,38 @@
         bestArea = area;
       }
     }
-    return best;
+    return best || playerFrame();
   }
+
+  // like the player's own controls, the button shows while the pointer is over the video and fades out after a moment
+  const OVERLAY_IDLE_MS = 2500;
+  let overlayIdle = 0;
+
+  function wakeOverlay() {
+    if (!overlay) return;
+    overlay.classList.remove('segirt-idle');
+    clearTimeout(overlayIdle);
+    overlayIdle = setTimeout(restOverlay, OVERLAY_IDLE_MS);
+  }
+
+  function restOverlay() {
+    if (!overlay) return;
+    if (overlay.matches(':hover, :focus-within') || overlay.querySelector('.segirt-menu.open')) {
+      overlayIdle = setTimeout(restOverlay, OVERLAY_IDLE_MS);
+      return;
+    }
+    overlay.classList.add('segirt-idle');
+  }
+
+  addEventListener(
+    'pointermove',
+    (e) => {
+      if (!overlay || !overlayTarget) return;
+      const r = overlayTarget.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) wakeOverlay();
+    },
+    { passive: true, capture: true }
+  );
 
   const PLACE_KEY = 'overlayPlace';
   let overlayPlace = null;
@@ -924,9 +996,12 @@
   function placeOverlay() {
     if (!overlay || !overlayTarget) return;
     const r = overlayTarget.getBoundingClientRect();
-    const x = overlayPlace ? r.left + overlayPlace.x * r.width : r.right - 12;
-    const y = overlayPlace ? r.top + overlayPlace.y * r.height : r.top + 12;
     const w = overlay.offsetWidth || 0;
+    // embedded players keep their own quality and language menus top right, so the button starts top left there
+    const x = overlayPlace ? r.left + overlayPlace.x * r.width : overlayTarget.tagName === 'IFRAME' ? r.left + 12 + w : r.right - 12;
+    const y = overlayPlace ? r.top + overlayPlace.y * r.height : r.top + 12;
+    // on the left half of the video the menu opens to the right, so the player edge does not cut it off
+    overlay.classList.toggle('segirt-start', x - w / 2 < r.left + r.width / 2);
     if (overlayHost) {
       const h = overlayHost.getBoundingClientRect();
       const top = Math.min(h.bottom - 40, Math.max(h.top + 8, y));
@@ -998,14 +1073,17 @@
     if (!target || document.fullscreenElement) {
       overlay?.remove();
       overlay = null;
+      overlayTarget?.removeEventListener('pointerenter', wakeOverlay);
       overlayTarget = null;
       overlayHost = null;
       overlayResize?.disconnect();
+      clearTimeout(overlayIdle);
       return;
     }
     if (!overlay) {
       overlay = document.createElement('div');
       overlay.className = 'segirt-video';
+      overlay.addEventListener('pointerenter', wakeOverlay);
       overlay.appendChild(qualityButton(tr('Download video'), (q) => overlayTarget && sendItem(videoItem(overlayTarget), q), () => overlayTarget && videoItem(overlayTarget)));
       overlay.appendChild(closeButton());
       for (const type of ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'contextmenu']) {
@@ -1019,6 +1097,11 @@
       overlayResize?.disconnect();
       overlayResize?.observe(target);
       hostStale = true;
+      // a frame swallows pointer moves: entering it is the only signal this page gets
+      overlayTarget?.removeEventListener('pointerenter', wakeOverlay);
+      if (target.tagName === 'IFRAME') target.addEventListener('pointerenter', wakeOverlay);
+      overlayTarget = target;
+      wakeOverlay();
     }
     overlayTarget = target;
     const host = hostStale || !overlayResize || (overlayHost && !overlayHost.contains(target)) ? playerHost(target) : overlayHost;
@@ -1030,13 +1113,12 @@
       overlay.classList.toggle('segirt-anchored', !!host);
       (host || document.documentElement).appendChild(overlay);
     }
+    // a short label keeps the button small on the video; the full name is in the tooltip
     const label = overlay.querySelector('.segirt-btn span');
     const name = resolveName(videoItem(target));
-    const wanted = tr('Download: $1', name);
-    if (label && label.textContent !== wanted) {
-      label.textContent = wanted;
-      label.parentElement.title = `${name}\n${tr('Drag to move · double-click to put it back')}`;
-    }
+    const tip = `${tr('Download: $1', name)}\n${tr('Drag to move · double-click to put it back')}`;
+    if (label && label.textContent !== tr('Download')) label.textContent = tr('Download');
+    if (label && label.parentElement.title !== tip) label.parentElement.title = tip;
     placeOverlay();
   }
 

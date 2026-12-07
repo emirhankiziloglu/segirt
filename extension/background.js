@@ -726,8 +726,25 @@ function streamOf(d) {
     name = decodeURIComponent(raw);
   } catch {
   }
-  return { url: d.url, kind, type, size, name, at: Date.now() };
+  // a stream played inside an embedded player is fetched with that player as referrer: many hosts refuse it otherwise
+  const frame = d.frameId > 0;
+  const referrer = frame ? frameUrls.get(`${d.tabId}:${d.frameId}`) || d.documentUrl || (d.initiator ? d.initiator + '/' : '') : '';
+  return { url: d.url, kind, type, size, name, at: Date.now(), frame, referrer: referrer || undefined };
 }
+
+// the address of every frame in a tab, so a stream knows which embedded player asked for it
+const frameUrls = new Map();
+chrome.webRequest?.onBeforeRequest.addListener(
+  (d) => {
+    if (d.tabId < 0) return;
+    if (d.type === 'main_frame') {
+      for (const key of frameUrls.keys()) if (key.startsWith(`${d.tabId}:`)) frameUrls.delete(key);
+    }
+    frameUrls.set(`${d.tabId}:${d.type === 'main_frame' ? 0 : d.frameId}`, d.url);
+    if (frameUrls.size > 400) frameUrls.delete(frameUrls.keys().next().value);
+  },
+  { urls: ['http://*/*', 'https://*/*'], types: ['main_frame', 'sub_frame'] }
+);
 
 function notifyStreams(tabId) {
   chrome.tabs.sendMessage(tabId, { type: 'streams', list: streams.get(tabId) || [] }, { frameId: 0 }).catch(() => {});
@@ -770,6 +787,7 @@ chrome.tabs.onUpdated.addListener((tabId, info) => {
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabPages.delete(tabId);
+  for (const key of frameUrls.keys()) if (key.startsWith(`${tabId}:`)) frameUrls.delete(key);
   loadStreams().then(() => {
     if (streams.delete(tabId)) saveStreams();
   });

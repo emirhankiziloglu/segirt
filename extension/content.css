@@ -23,6 +23,16 @@ html[data-segirt-theme='light'] {
   --segirt-on-inverse: #f2f2f2;
 }
 
+/* On a video the controls look like the player's own: dark and see-through, whatever the page theme */
+.segirt-video,
+.segirt-mini {
+  --segirt-surface: 28 28 28;
+  --segirt-on-surface: #f1f1f1;
+  --segirt-muted: #aaaaaa;
+  --segirt-line: rgb(255 255 255 / 0.12);
+  --segirt-hover: rgb(255 255 255 / 0.1);
+}
+
 /* Keep the host page's styles out of our controls */
 .segirt-fab,
 .segirt-video,
@@ -55,6 +65,13 @@ html[data-segirt-theme='light'] {
 .segirt-video.segirt-anchored {
   position: absolute;
   z-index: 1000;
+}
+.segirt-video {
+  transition: opacity 0.25s ease;
+}
+/* faded out while the pointer is away; hovering its place brings it back */
+.segirt-video.segirt-idle {
+  opacity: 0;
 }
 .segirt-mini {
   position: fixed;
@@ -108,14 +125,30 @@ html[data-segirt-theme='light'] .segirt-btn svg {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.segirt-video .segirt-btn {
+.segirt-video .segirt-btn,
+.segirt-mini .segirt-btn {
   height: 32px;
-  padding: 0 14px 0 10px;
+  padding: 0 12px 0 9px;
+  gap: 6px;
+  border: 0;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-weight: 500;
+  box-shadow: none;
   touch-action: none;
+}
+.segirt-video .segirt-btn:hover,
+.segirt-mini .segirt-btn:hover {
+  background: rgb(0 0 0 / 0.78);
+  box-shadow: none;
+}
+html .segirt-video .segirt-btn svg,
+html .segirt-mini .segirt-btn svg {
+  color: #fff;
 }
 .segirt-video.segirt-dragging .segirt-btn {
   cursor: grabbing;
-  box-shadow: 0 2px 3px rgb(0 0 0 / 0.3), 0 6px 10px 4px rgb(0 0 0 / 0.15);
+  background: rgb(0 0 0 / 0.78);
 }
 .segirt-mini .segirt-btn {
   width: 36px;
@@ -151,6 +184,10 @@ html[data-segirt-theme='light'] .segirt-btn svg {
   top: 40px;
   bottom: auto;
   right: 0;
+}
+.segirt-video.segirt-start .segirt-menu {
+  left: 0;
+  right: auto;
 }
 .segirt-mini .segirt-menu {
   top: 44px;
@@ -349,24 +386,36 @@ html[data-segirt-theme='light'] .segirt-btn svg {
 /* Glass style: the button and menu let the video show through a little */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html:not([data-segirt-glass='off']) .segirt-video .segirt-btn,
-  html:not([data-segirt-glass='off']) .segirt-mini .segirt-btn,
+  html:not([data-segirt-glass='off']) .segirt-mini .segirt-btn {
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
   html:not([data-segirt-glass='off']) .segirt-menu {
-    background: rgb(var(--segirt-surface) / 0.86);
+    background: rgb(var(--segirt-surface) / 0.88);
     -webkit-backdrop-filter: blur(12px) saturate(1.2);
     backdrop-filter: blur(12px) saturate(1.2);
   }
-  html:not([data-segirt-glass='off']) .segirt-video .segirt-btn:hover,
-  html:not([data-segirt-glass='off']) .segirt-mini .segirt-btn:hover {
-    background: rgb(var(--segirt-surface) / 0.95);
-  }
+}
+/* solid style: no see-through */
+html[data-segirt-glass='off'] .segirt-video .segirt-btn,
+html[data-segirt-glass='off'] .segirt-mini .segirt-btn {
+  background: rgb(28 28 28);
+}
+html[data-segirt-glass='off'] .segirt-video .segirt-btn:hover,
+html[data-segirt-glass='off'] .segirt-mini .segirt-btn:hover {
+  background: rgb(48 48 48);
 }
 @media (prefers-reduced-transparency: reduce) {
-  .segirt-video .segirt-btn,
-  .segirt-mini .segirt-btn,
   .segirt-menu {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: rgb(var(--segirt-surface)) !important;
+  }
+  .segirt-video .segirt-btn,
+  .segirt-mini .segirt-btn {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: rgb(28 28 28) !important;
   }
 }
 
@@ -385,6 +434,7 @@ html[data-segirt-theme='light'] .segirt-btn svg {
   .segirt-btn,
   .segirt-toast,
   .segirt-mini,
+  .segirt-video,
   .segirt-chip,
   .segirt-size.loading,
   .segirt-menu-status.busy::before {
