@@ -71,9 +71,10 @@ function renderAssets() {
       fs.copyFileSync(cache.get(key), dest);
       continue;
     }
-    // Square: the mark fills the tile. Wide: dark tile (the mark's own colour) with the mark centred.
+    // Square: the mark fills the tile. Wide: dark tile with the square mark centred. Sizes are in pixels:
+    // a percentage height inside the grid page let the SVG grow to its own 1024 px and get cut off.
     const wide = w > h;
-    const html = `<!doctype html><meta charset=utf-8><style>*{margin:0}html,body{width:${w}px;height:${h}px;overflow:hidden;background:${wide ? '#18181b' : 'transparent'};display:grid;place-items:center}img{height:${wide ? '86%' : '100%'};width:${wide ? 'auto' : '100%'}}</style><img src="${uri}">`;
+    const html = `<!doctype html><meta charset=utf-8><style>*{margin:0}html,body{width:${w}px;height:${h}px;overflow:hidden;background:${wide ? '#18181b' : 'transparent'};display:grid;place-items:center}img{display:block;height:${wide ? Math.round(h * 0.86) : h}px;width:${wide ? Math.round(h * 0.86) : w}px}</style><img src="${uri}">`;
     const page = path.join(tmp, 'page.html');
     fs.writeFileSync(page, html);
     spawnSync(browser, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--force-device-scale-factor=1', `--user-data-dir=${path.join(tmp, 'profile')}`, `--window-size=${w},${h}`, '--default-background-color=00000000', `--screenshot=${dest}`, 'file:///' + page.replaceAll('\\', '/')], { stdio: 'ignore', timeout: 60000 });

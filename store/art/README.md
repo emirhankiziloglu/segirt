@@ -43,7 +43,7 @@ Tüm kaynaklar `src/` altındadır ve mağazalara yüklenmez. Aynı satırdaki S
 
 ## Tasarım ve doğrulama
 
-Önce `src-tauri/icons/app-icon.png` incelendi. Piksel örnekleri ve mevcut `branding/segirt-mark.svg` kaynağıyla kesin geometri doğrulandı: kare `#18181B`, x/y 48, genişlik/yükseklik 928, köşe yarıçapı 232; beyaz S kalınlığı 104; `#2DD4BF` ok kalınlığı 72. Yaklaşık ölçüler yerine bu özgün değerler korundu. Kontrol görüntüsünde farklar kenar yumuşatmasıyla sınırlıdır: piksellerin %99,622440'ında en büyük kanal farkı en fazla 2/255; alfa ile çarpılmış kanalların ortalama mutlak farkı 0,030905/255.
+İşaret Emirhan Kızıloğlu'nun çizimidir ("seğirtmek": sıçrayarak atılmak). Çizim potrace ile vektöre çevrildi; kaynak `branding/segirt-mark.svg` (turkuaz kutu, koyu çizgiler, uçlar kutu kenarından taşar) ve `branding/segirt-mark-dark.svg` (koyu kutu, turkuaz çizgiler). Uygulama, uzantı ve MSIX simgeleri `npm run icons` ile bu kaynaktan üretilir; `verify-art.ps1` mağaza görsellerini `src-tauri/icons/app-icon.png` ile karşılaştırır.
 
 Koyu sakin zemin `#0D1110`, beyaz yazı ve ikonun özgün turkuazı kullanıldı. Tanıtım görsellerindeki ana ikon ve koyu zemin yatay logosunun karesi, ilk inceleme düzeltmesi doğrultusunda `#1B1B1D` dolgulu ve `#2C3533` renkli 2 piksel konturludur; yatay SVG ölçeklenirken kontur da ölçeklenir. Bağımsız `segirt-mark.svg`, `logo-300x300.png` ve açık zemin yatay logosu özgün `#18181B` karesini kontursuz korur. Bütün kullanımlarda kare, S ve okun geometrisi ile birbirlerine oranı aynıdır; yalnızca tekdüze ölçek uygulanır.
 

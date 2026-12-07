@@ -14,13 +14,15 @@ const outline = spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Fil
 if (outline.status !== 0) throw new Error(outline.stderr || outline.error || 'Wordmark outlining failed');
 const word = JSON.parse(fs.readFileSync(path.join(src, 'wordmark-path.json'), 'utf8'));
 const C = { bg: '#0D1110', mark: '#1B1B1D', outline: '#2C3533', white: '#FFFFFF', teal: '#2DD4BF', muted: '#B5C4C1', line: '#34423F', panel: '#1A2220' };
-// Exact geometry recovered from the supplied PNG and its existing branding SVG.
-const strokes = '<path d="M676 300H446a126 126 0 0 0 0 252h132a126 126 0 0 1 0 252H330" fill="none" stroke="#FFFFFF" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/><path d="M640 228l92 72-92 72" fill="none" stroke="#2DD4BF" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>';
-const mark = '<rect x="48" y="48" width="928" height="928" rx="232" fill="#18181B"/>' + strokes;
+// The mark, drawn by Emirhan Kızıloğlu (same geometry as branding/segirt-mark.svg): two strokes dashing forward.
+const markPath = 'M64.9 358.3C-1.8 358.1 2.8 358.3 -0.0 356.2C-4.2 353.1 -1.4 346.8 5.1 344.6C9.2 343.2 16.6 343.2 42.0 344.3C87.9 346.5 112.9 343.7 144.4 333.2C164.2 326.6 176.1 321.5 191.4 313.2C232.4 291.2 261.2 262.1 292.6 210.7C296.9 203.6 302.7 194.4 306.0 189.6C313.1 178.9 326.7 156.9 334.3 143.5C367.0 86.2 407.5 45.6 457.0 20.9C478.7 10.0 504.5 2.9 532.4 -0.1C543.5 -1.2 994.5 -0.7 998.2 0.5C1002.5 1.8 1003.3 5.8 999.9 8.4C997.2 10.4 994.5 11.0 983.2 11.8C935.1 15.5 881.5 27.1 844.5 41.9C789.1 64.0 755.7 90.6 728.6 134.4C727.1 136.9 724.1 141.6 722.0 144.9C717.1 152.6 716.0 154.4 710.7 163.6C708.3 167.7 705.6 172.3 704.7 173.7C703.8 175.1 701.2 179.6 698.9 183.6C677.4 221.3 657.9 244.3 629.8 265.4C599.4 288.2 565.9 300.3 521.1 304.8C514.2 305.5 421.1 305.9 413.0 305.3C404.5 304.6 401.5 302.5 402.8 298.0C404.3 293.1 410.7 289.9 423.4 287.6C460.1 281.2 488.6 270.3 511.8 253.9C536.1 236.8 554.3 217.9 575.5 187.8C586.4 172.4 590.3 166.2 611.0 131.6C616.9 122.0 619.3 118.1 626.9 106.4C643.2 81.1 658.5 64.0 677.7 49.6C696.0 35.8 689.3 32.9 653.0 38.6C602.4 46.6 562.6 63.2 528.9 90.4C496.0 117.0 474.0 145.6 431.5 217.2C415.8 243.6 397.5 269.5 383.0 285.9C346.3 327.3 288.5 352.5 217.7 357.9C209.0 358.5 172.3 358.7 64.9 358.3Z';
+// Bare: the whole drawing in teal, uncropped, for dark backgrounds.
+const strokes = `<path transform="translate(62 351.5) scale(.9)" fill="#2DD4BF" d="${markPath}"/>`;
+// Tile: teal rounded square, dark strokes whose tails run off the tile edge (the nested svg crops them).
+const mark = `<rect x="48" y="48" width="928" height="928" rx="232" fill="#2DD4BF"/><svg x="48" y="48" width="928" height="928" viewBox="48 48 928 928" overflow="hidden"><path transform="translate(-60.0 311.3) scale(1.120)" fill="#0F1514" d="${markPath}"/></svg>`;
 const svg = (w, h, body, title, viewBox=`0 0 ${w} ${h}`) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${viewBox}" role="img" aria-label="${title}"><title>${title}</title>${body}</svg>`;
-// Promotional framing changes only the square fill and adds a 2 px outline.
-// Every use retains the same square dimensions, S/arrow paths and uniform scale.
-const icon = (x,y,s,framed=false) => `<g transform="translate(${x} ${y}) scale(${s/1024})">${framed ? `<rect x="48" y="48" width="928" height="928" rx="232" fill="${C.mark}" stroke="${C.outline}" stroke-width="${2048/s}"/>`+strokes : mark}</g>`;
+// Every use keeps the same tile and stroke geometry at a uniform scale.
+const icon = (x,y,s) => `<g transform="translate(${x} ${y}) scale(${s/1024})">${mark}</g>`;
 const name = (x,y,w,color=C.white) => `<path fill="${color}" transform="translate(${x} ${y}) scale(${w/word.width})" d="${word.d}"/>`;
 const text = (x,y,size,value,color=C.white,weight=400) => `<text x="${x}" y="${y}" fill="${color}" font-family="Segoe UI, sans-serif" font-size="${size}" font-weight="${weight}">${value}</text>`;
 const rect = (x,y,w,h,fill,r=0,stroke='none') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}"/>`;
