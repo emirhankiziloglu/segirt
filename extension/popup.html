@@ -6,145 +6,205 @@
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <header>
-    <img src="icons/icon64.png" alt="" />
-    <div>
-      <h1>Segirt</h1>
+  <header class="appbar">
+    <button id="back" class="icon-btn" type="button" title="Back" aria-label="Back" data-i18n-title hidden>
+      <svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" /></svg>
+    </button>
+    <img id="logo" src="icons/icon64.png" alt="" />
+    <div class="appbar-text">
+      <h1 id="title">Segirt</h1>
       <p id="status"><span class="dot"></span><span id="status-text" data-i18n>Checking…</span></p>
     </div>
-    <button id="connect" class="btn accent" hidden data-i18n>Connect</button>
+    <button id="connect" class="btn tonal small" type="button" hidden data-i18n>Connect</button>
+    <button id="open-settings" class="icon-btn" type="button" title="Settings" aria-label="Settings" data-i18n-title>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" /></svg>
+    </button>
   </header>
 
-  <section id="perm-box" class="warn" hidden>
-    <div data-i18n>Segirt needs access to websites to show the Download video button and take over downloads.</div>
-    <button id="grant" class="btn accent" data-i18n>Allow on all sites</button>
-  </section>
-
-  <section id="page-box" hidden>
-    <div class="label" id="page-label" data-i18n>This page</div>
-    <div class="row">
-      <select id="quality">
-        <option value="best" data-i18n>Best quality</option>
-        <option value="6480">12K</option>
-        <option value="4320">8K</option>
-        <option value="2880">5K</option>
-        <option value="2160">4K</option>
-        <option value="1440">1440p</option>
-        <option value="1080">1080p</option>
-        <option value="720">720p</option>
-        <option value="480">480p</option>
-        <option value="360">360p</option>
-        <option value="240">240p</option>
-        <option value="144">144p</option>
-        <option value="audio-mp3" data-i18n="Audio ($1)" data-i18n-sub="MP3">Audio (MP3)</option>
-        <option value="audio-m4a" data-i18n="Audio ($1)" data-i18n-sub="M4A">Audio (M4A)</option>
-        <option value="audio-aac" data-i18n="Audio ($1)" data-i18n-sub="AAC">Audio (AAC)</option>
-        <option value="audio-opus" data-i18n="Audio ($1)" data-i18n-sub="Opus">Audio (Opus)</option>
-        <option value="audio-vorbis" data-i18n="Audio ($1)" data-i18n-sub="OGG Vorbis">Audio (OGG Vorbis)</option>
-        <option value="audio-flac" data-i18n="Audio ($1)" data-i18n-sub="FLAC">Audio (FLAC)</option>
-        <option value="audio-wav" data-i18n="Audio ($1)" data-i18n-sub="WAV">Audio (WAV)</option>
-        <option value="audio-alac" data-i18n="Audio ($1)" data-i18n-sub="ALAC">Audio (ALAC)</option>
-      </select>
-      <button id="send-page" class="btn primary" data-i18n>Download</button>
-    </div>
-    <div class="row format-row">
-      <span data-i18n>Video format</span>
-      <select id="container">
-        <option value="default" data-i18n>Default</option>
-        <option value="mp4">MP4</option>
-        <option value="mp4-h264" data-i18n>MP4 (H.264, plays everywhere)</option>
-        <option value="mkv">MKV</option>
-        <option value="webm">WebM</option>
-        <option value="mov">MOV</option>
-        <option value="avi">AVI</option>
-        <option value="flv">FLV</option>
-      </select>
-    </div>
-    <div id="size-status" class="size-status" hidden></div>
-  </section>
-
-  <section>
-    <div class="label" data-i18n>Everything on this page</div>
-    <div class="row">
-      <select id="grab-pages" title="Infinite feeds (Reddit, Instagram, X…) load more while scrolling" data-i18n-title>
-        <option value="0" data-i18n>Visible part</option>
-        <option value="5" data-i18n>Scroll 5 screens</option>
-        <option value="20" data-i18n>Scroll 20 screens</option>
-        <option value="60" data-i18n>Scroll 60 screens</option>
-      </select>
-      <button id="grab" class="btn" data-i18n>Download all…</button>
-    </div>
-  </section>
-
-  <section>
-    <div class="label" data-i18n>Link or magnet</div>
-    <div class="row">
-      <input id="link" placeholder="https://… or magnet:?…" data-i18n-placeholder />
-      <button id="send-link" class="btn" data-i18n>Send</button>
-    </div>
-  </section>
-
-  <section class="appearance">
-    <div class="label" data-i18n>Appearance</div>
-    <div class="grid">
-      <span data-i18n>Theme</span>
-      <select id="themeMode">
-        <option value="segirt" data-i18n>Follow Segirt</option>
-        <option value="system" data-i18n>System</option>
-        <option value="light" data-i18n>Light</option>
-        <option value="dark" data-i18n>Dark</option>
-      </select>
-      <span data-i18n>Accent color</span>
-      <div class="row accent-row">
-        <select id="accentMode">
-          <option value="segirt" data-i18n>Follow Segirt</option>
-          <option value="blue" data-i18n>Blue</option>
-          <option value="cyan" data-i18n>Cyan</option>
-          <option value="green" data-i18n>Green</option>
-          <option value="orange" data-i18n>Orange</option>
-          <option value="purple" data-i18n>Purple</option>
-          <option value="red" data-i18n>Red</option>
-          <option value="pink" data-i18n>Pink</option>
-          <option value="teal" data-i18n>Teal</option>
-          <option value="gray" data-i18n>Gray</option>
-          <option value="custom" data-i18n>Custom</option>
-        </select>
-        <input id="accentCustom" type="color" value="#2f8cf0" title="Custom color" data-i18n-title hidden />
+  <main id="view-main">
+    <div id="perm-box" class="banner warn" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" /></svg>
+      <div>
+        <p data-i18n>Segirt needs access to websites to show the Download video button and take over downloads.</p>
+        <button id="grant" class="btn filled small" type="button" data-i18n>Allow on all sites</button>
       </div>
-      <span data-i18n>Video button style</span>
-      <select id="overlayStyle">
-        <option value="glass" data-i18n>Glass</option>
-        <option value="solid" data-i18n>Solid</option>
-      </select>
     </div>
-  </section>
 
-  <section class="opts">
-    <label><input type="checkbox" id="intercept" /> <span data-i18n>Take over browser downloads</span></label>
-    <div class="grid">
-      <span data-i18n>Pause taking over</span>
-      <select id="pauseTakeover">
-        <option value="0" data-i18n>Not paused</option>
-        <option value="15" data-i18n>For 15 minutes</option>
-        <option value="60" data-i18n>For 1 hour</option>
-        <option value="-1" data-i18n>Until I turn it back on</option>
-      </select>
-    </div>
-    <div class="row" id="site-row" hidden>
-      <button id="skipSite" class="btn" data-i18n>Never take over from this site</button>
-    </div>
-    <label><input type="checkbox" id="interceptMagnets" /> <span data-i18n>Open magnet links in Segirt</span></label>
-    <label><input type="checkbox" id="mediaButton" /> <span data-i18n>Show the download button on video pages</span></label>
-    <label><input type="checkbox" id="sendCookies" /> <span data-i18n>Send site cookies (private / login-only files)</span></label>
-    <div class="grid">
-      <span data-i18n>Ignore files smaller than (KB)</span><input id="minSizeKB" type="number" min="0" />
-      <span data-i18n>Never take over from</span><input id="skipDomains" placeholder="example.com other.org" />
-      <span data-i18n>Never take over these file types</span><input id="skipExtensions" placeholder="pdf torrent" />
-      <span data-i18n>App port</span><input id="port" type="number" min="1024" max="65535" />
-    </div>
-  </section>
+    <section id="page-box" class="block" hidden>
+      <div class="overline" data-i18n>This page</div>
+      <p id="page-label" class="page-title"></p>
+      <div id="page-fields" class="fields">
+        <label class="field">
+          <span class="field-label" data-i18n>Quality</span>
+          <select id="quality">
+            <option value="best" data-i18n>Best quality</option>
+            <option value="6480">12K</option>
+            <option value="4320">8K</option>
+            <option value="2880">5K</option>
+            <option value="2160">4K</option>
+            <option value="1440">1440p</option>
+            <option value="1080">1080p</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+            <option value="360">360p</option>
+            <option value="240">240p</option>
+            <option value="144">144p</option>
+            <option value="audio-mp3" data-i18n="Audio ($1)" data-i18n-sub="MP3">Audio (MP3)</option>
+            <option value="audio-m4a" data-i18n="Audio ($1)" data-i18n-sub="M4A">Audio (M4A)</option>
+            <option value="audio-aac" data-i18n="Audio ($1)" data-i18n-sub="AAC">Audio (AAC)</option>
+            <option value="audio-opus" data-i18n="Audio ($1)" data-i18n-sub="Opus">Audio (Opus)</option>
+            <option value="audio-vorbis" data-i18n="Audio ($1)" data-i18n-sub="OGG Vorbis">Audio (OGG Vorbis)</option>
+            <option value="audio-flac" data-i18n="Audio ($1)" data-i18n-sub="FLAC">Audio (FLAC)</option>
+            <option value="audio-wav" data-i18n="Audio ($1)" data-i18n-sub="WAV">Audio (WAV)</option>
+            <option value="audio-alac" data-i18n="Audio ($1)" data-i18n-sub="ALAC">Audio (ALAC)</option>
+          </select>
+        </label>
+        <label class="field format-row">
+          <span class="field-label" data-i18n>Video format</span>
+          <select id="container">
+            <option value="default" data-i18n>Default</option>
+            <option value="mp4">MP4</option>
+            <option value="mp4-h264" data-i18n>MP4 (H.264, plays everywhere)</option>
+            <option value="mkv">MKV</option>
+            <option value="webm">WebM</option>
+            <option value="mov">MOV</option>
+            <option value="avi">AVI</option>
+            <option value="flv">FLV</option>
+          </select>
+        </label>
+      </div>
+      <div id="size-status" class="size-status" hidden></div>
+      <button id="send-page" class="btn filled block-btn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z" /></svg>
+        <span data-i18n>Download</span>
+      </button>
+    </section>
 
-  <footer id="msg"></footer>
+    <section class="block">
+      <div class="overline" data-i18n>Everything on this page</div>
+      <div class="fields">
+        <label class="field">
+          <span class="field-label" data-i18n>Range</span>
+          <select id="grab-pages" title="Infinite feeds (Reddit, Instagram, X…) load more while scrolling" data-i18n-title>
+            <option value="0" data-i18n>Visible part</option>
+            <option value="5" data-i18n>Scroll 5 screens</option>
+            <option value="20" data-i18n>Scroll 20 screens</option>
+            <option value="60" data-i18n>Scroll 60 screens</option>
+          </select>
+        </label>
+        <button id="grab" class="btn outlined" type="button" data-i18n>Download all…</button>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="overline" data-i18n>Link or magnet</div>
+      <div class="field with-action">
+        <input id="link" placeholder="https://… or magnet:?…" aria-label="Link or magnet" data-i18n-placeholder />
+        <button id="send-link" class="icon-btn accent" type="button" title="Send" aria-label="Send" data-i18n-title>
+          <svg class="flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 20.85 12 3.4 3.6 3.39 10l12.47 2-12.47 2z" /></svg>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <main id="view-settings" hidden>
+    <section class="group">
+      <h2 data-i18n>Taking over downloads</h2>
+      <label class="switch-row">
+        <span data-i18n>Take over browser downloads</span>
+        <input type="checkbox" role="switch" id="intercept" />
+      </label>
+      <label class="switch-row">
+        <span data-i18n>Open magnet links in Segirt</span>
+        <input type="checkbox" role="switch" id="interceptMagnets" />
+      </label>
+      <label class="switch-row">
+        <span data-i18n>Send site cookies (private / login-only files)</span>
+        <input type="checkbox" role="switch" id="sendCookies" />
+      </label>
+      <div class="setting-row">
+        <span data-i18n>Pause taking over</span>
+        <select id="pauseTakeover" class="compact">
+          <option value="0" data-i18n>Not paused</option>
+          <option value="15" data-i18n>For 15 minutes</option>
+          <option value="60" data-i18n>For 1 hour</option>
+          <option value="-1" data-i18n>Until I turn it back on</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <span data-i18n>Ignore files smaller than (KB)</span>
+        <input id="minSizeKB" class="compact" type="number" min="0" />
+      </div>
+      <label class="stack-row">
+        <span data-i18n>Never take over from</span>
+        <input id="skipDomains" placeholder="example.com other.org" />
+      </label>
+      <label class="stack-row">
+        <span data-i18n>Never take over these file types</span>
+        <input id="skipExtensions" placeholder="pdf torrent" />
+      </label>
+      <div id="site-row" class="action-row" hidden>
+        <button id="skipSite" class="btn text" type="button" data-i18n>Never take over from this site</button>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2 data-i18n>Video pages</h2>
+      <label class="switch-row">
+        <span data-i18n>Show the download button on video pages</span>
+        <input type="checkbox" role="switch" id="mediaButton" />
+      </label>
+      <div class="setting-row">
+        <span data-i18n>Video button style</span>
+        <select id="overlayStyle" class="compact">
+          <option value="glass" data-i18n>Glass</option>
+          <option value="solid" data-i18n>Solid</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2 data-i18n>Appearance</h2>
+      <div class="setting-row">
+        <span data-i18n>Theme</span>
+        <select id="themeMode" class="compact">
+          <option value="segirt" data-i18n>Follow Segirt</option>
+          <option value="system" data-i18n>System</option>
+          <option value="light" data-i18n>Light</option>
+          <option value="dark" data-i18n>Dark</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <span data-i18n>Accent color</span>
+        <div class="accent-pick">
+          <input id="accentCustom" type="color" value="#2f8cf0" title="Custom color" aria-label="Custom color" data-i18n-title hidden />
+          <select id="accentMode" class="compact">
+            <option value="segirt" data-i18n>Follow Segirt</option>
+            <option value="blue" data-i18n>Blue</option>
+            <option value="cyan" data-i18n>Cyan</option>
+            <option value="green" data-i18n>Green</option>
+            <option value="orange" data-i18n>Orange</option>
+            <option value="purple" data-i18n>Purple</option>
+            <option value="red" data-i18n>Red</option>
+            <option value="pink" data-i18n>Pink</option>
+            <option value="teal" data-i18n>Teal</option>
+            <option value="gray" data-i18n>Gray</option>
+            <option value="custom" data-i18n>Custom</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="group">
+      <h2 data-i18n>Connection</h2>
+      <div class="setting-row">
+        <span data-i18n>App port</span>
+        <input id="port" class="compact" type="number" min="1024" max="65535" />
+      </div>
+    </section>
+  </main>
+
+  <div id="msg" class="snackbar" role="status" aria-live="polite"></div>
   <script src="appearance.js"></script>
   <script src="popup.js"></script>
 </body>

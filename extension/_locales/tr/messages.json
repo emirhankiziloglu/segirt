@@ -337,5 +337,26 @@
   },
   "Segirt_will_not_take_over_downloads_from_1": {
     "message": "Segirt artık $1 indirmelerini devralmayacak"
+  },
+  "Settings": {
+    "message": "Ayarlar"
+  },
+  "Back": {
+    "message": "Geri"
+  },
+  "Quality": {
+    "message": "Kalite"
+  },
+  "Range": {
+    "message": "Kapsam"
+  },
+  "Taking_over_downloads": {
+    "message": "İndirmeleri devralma"
+  },
+  "Video_pages": {
+    "message": "Video sayfaları"
+  },
+  "Connection": {
+    "message": "Bağlantı"
   }
 }

@@ -337,5 +337,26 @@
   },
   "Segirt_will_not_take_over_downloads_from_1": {
     "message": "Segirt will not take over downloads from $1"
+  },
+  "Settings": {
+    "message": "Settings"
+  },
+  "Back": {
+    "message": "Back"
+  },
+  "Quality": {
+    "message": "Quality"
+  },
+  "Range": {
+    "message": "Range"
+  },
+  "Taking_over_downloads": {
+    "message": "Taking over downloads"
+  },
+  "Video_pages": {
+    "message": "Video pages"
+  },
+  "Connection": {
+    "message": "Connection"
   }
 }

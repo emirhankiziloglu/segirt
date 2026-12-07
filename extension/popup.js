@@ -84,9 +84,33 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+let msgTimer = 0;
 function msg(text) {
-  $('msg').textContent = text;
+  const bar = $('msg');
+  clearTimeout(msgTimer);
+  bar.textContent = text;
+  bar.classList.toggle('show', !!text);
+  if (text) msgTimer = setTimeout(() => bar.classList.remove('show'), 4000);
 }
+
+function showView(settings) {
+  $('view-main').hidden = settings;
+  $('view-settings').hidden = !settings;
+  $('back').hidden = !settings;
+  $('open-settings').hidden = settings;
+  $('logo').hidden = settings;
+  $('status').hidden = settings;
+  $('title').textContent = settings ? tr('Settings') : 'Segirt';
+  window.scrollTo(0, 0);
+}
+$('open-settings').addEventListener('click', () => showView(true));
+$('back').addEventListener('click', () => showView(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('view-settings').hidden) {
+    e.preventDefault();
+    showView(false);
+  }
+});
 
 async function refreshStatus(force = false) {
   const info = await chrome.runtime.sendMessage({ type: 'ping', force });
@@ -197,12 +221,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   if (MEDIA.test(host)) {
     $('page-box').hidden = false;
-    $('page-label').textContent = tab.title || tr('This page');
+    $('page-label').textContent = tab.title || '';
     showSizes(tab.url);
   } else if (FILES.test(host)) {
     $('page-box').hidden = false;
-    $('quality').hidden = true;
-    $('page-label').textContent = tr('File on this page');
+    $('page-fields').hidden = true;
+    const overline = $('page-box').querySelector('.overline');
+    overline.dataset.i18n = 'File on this page';
+    overline.textContent = tr('File on this page');
+    $('page-label').textContent = tab.title || '';
   }
 
   $('container').closest('.format-row').hidden = !MEDIA.test(host);
