@@ -47,9 +47,37 @@ fn too_soon() -> bool {
     false
 }
 
-pub fn start(mgr: Arc<Manager>) {
+/// The running listener, so turning the setting off closes the port again.
+static RUNNING: parking_lot::Mutex<Option<tokio_util::sync::CancellationToken>> = parking_lot::Mutex::new(None);
+
+/// Opens the Click'n'Load port only while the setting is on. Called at startup and whenever the
+/// setting changes; with it off nothing listens on 9666, so web pages cannot probe for Segirt there.
+pub fn restart(mgr: Arc<Manager>) {
+    if let Some(old) = RUNNING.lock().take() {
+        old.cancel();
+    }
+    if !mgr.settings().click_n_load {
+        return;
+    }
+    let token = tokio_util::sync::CancellationToken::new();
+    *RUNNING.lock() = Some(token.clone());
     tauri::async_runtime::spawn(async move {
-        let listener = match tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await {
+        // A just-cancelled listener may still hold the port for a moment.
+        let mut tries = 0;
+        let listener = loop {
+            match tokio::net::TcpListener::bind(("127.0.0.1", PORT)).await {
+                Ok(l) => break Ok(l),
+                Err(_) if tries < 10 && !token.is_cancelled() => {
+                    tries += 1;
+                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                }
+                Err(e) => break Err(e),
+            }
+        };
+        if token.is_cancelled() {
+            return;
+        }
+        let listener = match listener {
             Ok(l) => l,
             Err(e) => {
                 tracing::debug!("Click'n'Load port {PORT} is already in use: {e}");
@@ -64,7 +92,11 @@ pub fn start(mgr: Arc<Manager>) {
             .route("/flash/add", post(add))
             .route("/flash/addcrypted2", post(add_crypted))
             .with_state(mgr);
-        if let Err(e) = axum::serve(listener, app).await {
+        let stop = token.clone();
+        if let Err(e) = axum::serve(listener, app)
+            .with_graceful_shutdown(async move { stop.cancelled().await })
+            .await
+        {
             tracing::warn!("Click'n'Load stopped: {e}");
         }
     });

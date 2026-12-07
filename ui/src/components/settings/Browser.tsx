@@ -81,7 +81,7 @@ export function BrowserSettings() {
           k="clickNLoad"
           label={t("Click'n'Load for link-protection sites")}
           help={t(
-            "On by default. Link-protection sites (filecrypt, keeplinks, linkcrypt and others) have a Click'n'Load button that sends their links to a download manager. Their links then open here for review, together with the archive passwords. If such a page shows a CAPTCHA, solve it in the browser first; Segirt never solves CAPTCHAs by itself."
+            "Off by default; while it is off, Segirt keeps no port open for it. Link-protection sites (filecrypt, keeplinks, linkcrypt and others) have a Click'n'Load button that sends their links to a download manager. Their links then open here for review, together with the archive passwords. If such a page shows a CAPTCHA, solve it in the browser first; Segirt never solves CAPTCHAs by itself."
           )}
         />
         <Toggle

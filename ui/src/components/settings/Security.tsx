@@ -49,7 +49,7 @@ const base: Values = {
   blockInsecureRedirects: false,
   blockInsecurePrograms: false,
   blockPrivateLinks: false,
-  clickNLoad: true,
+  clickNLoad: false,
   clickNLoadKnownOnly: false,
   httpsOnly: false,
   askBeforeOpeningFiles: false,

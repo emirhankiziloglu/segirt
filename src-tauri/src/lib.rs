@@ -194,7 +194,7 @@ pub fn run() {
             }
             bridge::restart(mgr.clone());
             remote::restart(mgr.clone());
-            clicknload::start(mgr.clone());
+            clicknload::restart(mgr.clone());
             tauri::async_runtime::spawn(mgr.clone().background());
             handle_args(&handle, std::env::args().skip(1));
 

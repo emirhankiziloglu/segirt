@@ -150,18 +150,6 @@ function Group({ title, help, children }: { title?: ReactNode; help?: ReactNode;
   );
 }
 
-const EFFECTS: [string, string, string][] = [
-  ['aurora', 'Moving background light', 'A soft light in the accent color slowly moves behind the window and gets livelier while something downloads.'],
-  ['spotlight', 'Light that follows the mouse', 'A gentle glow in the background follows the mouse pointer.'],
-  ['cards', 'Download card motion', 'Downloads slide in, lift on hover, flash green when they finish and shake when they fail.'],
-  ['state', 'Moving state colors', 'The state colors on downloads breathe and a light sweeps across them. Works with Color downloads by their state.'],
-  ['progress', 'Shine on progress bars', 'A light runs along the progress bar while a download is running.'],
-  ['fill', 'Filling progress on cards', 'The card of a running download slowly fills with the accent color as it progresses, with a softly flowing surface.'],
-  ['live', 'Live indicators', 'The pulsing dot next to Active, the glowing speed badge, the ring and bobbing icon on active downloads and numbers that pop when they change.'],
-  ['accents', 'Breathing accents', 'The selected row breathes, a shine passes over New Task and titles slowly shimmer.'],
-  ['transitions', 'Opening animations', 'Dialogs, menus, notices, pages and the details pane open with a short animation.']
-];
-
 const BUTTON_SWATCHES = ['#2f8cf0', '#14b8a6', '#8e5ce6', '#e84a9b', '#ff8c1a', '#2eb85c', '#ffffff', '#808080'];
 
 /* ------------------------------------------------------------- appearance */
@@ -322,22 +310,9 @@ function ColorSection() {
 function EffectsSection() {
   const s = useSettings();
   if (!s) return null;
-  const off = s.effectsOff ?? [];
-  const setEffect = (id: string, on: boolean) => patchSettings({ effectsOff: on ? off.filter((x) => x !== id) : [...off.filter((x) => x !== id), id] });
-  const allEffects = (on: boolean) =>
-    patchSettings({
-      motion: on ? 'on' : 'off',
-      effectsOff: on ? [] : EFFECTS.map(([id]) => id),
-      hoverGlow: on,
-      clickRipple: on,
-      glassEffect: on,
-      stateGlow: on
-    });
   return (
-    <Section title={t('Effects and animations')}>
-      <Toggle k="glassEffect" label={t('Glass effect')} help={t('On by default. Cards, buttons and fields get a soft sheen and a light top edge.')} />
-      <Toggle k="hoverGlow" label={t('Glow under the mouse')} help={t('On by default. Buttons, cards and fields light up softly where the mouse is. Works together with the glass effect.')} disabled={!s.glassEffect} />
-      <Row label={t('Animations')} help={t('Moving effects such as the click ripple, the light on downloads and the soft moving background. Follow Windows turns them off when Windows is set to show fewer animations.')}>
+    <Section title={t('Animations')}>
+      <Row label={t('Animations')} help={t('Dialogs, menus, pages and the details panel open with a short animation. Follow Windows turns them off when Windows is set to show fewer animations.')}>
         <Choice
           k="motion"
           label={t('Animations')}
@@ -348,24 +323,7 @@ function EffectsSection() {
           ]}
         />
       </Row>
-      <Row label={t('All effects')} help={t('Off gives a plain, still look: no animations, glow, glass sheen, ripple or state colors.')}>
-        <Flex direction="row" spacing={2}>
-          <Button size="small" variant="outlined" startIcon={<X size={14} />} onClick={() => allEffects(false)}>
-            {t('Turn all effects off')}
-          </Button>
-          <Button size="small" variant="outlined" startIcon={<Check size={14} />} onClick={() => allEffects(true)}>
-            {t('Turn all effects on')}
-          </Button>
-        </Flex>
-      </Row>
-      {EFFECTS.map(([id, label, desc]) => (
-        <Row key={id} label={t(label)} help={t(desc)} htmlFor={`fx-${id}`} disabled={s.motion === 'off'}>
-          <Switch id={`fx-${id}`} checked={!off.includes(id)} disabled={s.motion === 'off'} onChange={(e) => setEffect(id, e.target.checked)} />
-        </Row>
-      ))}
-      <Toggle k="stateGlow" label={t('Color downloads by their state')} help={t('Off by default. Each download gets a faint glow in the color of its state: red when it failed or a threat was found, green when it finished, the accent color while it downloads and amber when it is paused.')} />
-      <Toggle k="clickRipple" label={t('Ripple when clicking')} help={t('On by default. A soft wave in the accent color spreads from where you click: inside buttons, downloads, fields and the sidebar, and as a ring on empty space.')} />
-      <Toggle k="roundedCorners" label={t('Rounded corners')} help={t('On by default. The sidebar, the main area and the status bar become separate cards with soft rounded corners.')} />
+      <Toggle k="roundedCorners" label={t('Rounded corners')} help={t('On by default. Cards, buttons and fields have soft rounded corners. Off makes them square.')} />
     </Section>
   );
 }

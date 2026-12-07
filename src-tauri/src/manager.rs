@@ -654,6 +654,9 @@ impl Manager {
         if old.remote_differs(&new) {
             crate::remote::restart(self.clone());
         }
+        if old.click_n_load != new.click_n_load {
+            crate::clicknload::restart(self.clone());
+        }
         let torrent_changed = old.torrent_port != new.torrent_port
             || old.torrent_dht != new.torrent_dht
             || old.torrent_upnp != new.torrent_upnp

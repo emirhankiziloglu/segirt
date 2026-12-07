@@ -342,7 +342,8 @@ impl Default for Settings {
             fast_start_big_files: true,
             fast_start_min_mb: 32,
             quick_small_files: true,
-            click_n_load: true,
+            // Off until the user wants it: it keeps a local port (9666) open for link-protection sites.
+            click_n_load: false,
             click_n_load_known_only: false,
             tor_enabled: false,
             tor_proxy: crate::tor::DEFAULT_PROXY.into(),
@@ -703,6 +704,10 @@ impl Settings {
             self.background_blur = (b * b + 196.0).sqrt().round().min(30.0) as u8;
             self.background_blur_on = true;
         }
+        if self.settings_version < 10 {
+            // Segirt turns Click'n'Load off by default; earlier builds had it on.
+            self.click_n_load = false;
+        }
         self.category_folders.retain(|_, v| !v.trim().is_empty());
         for c in &mut self.custom_categories {
             if c.icon.len() > 24 || !c.icon.chars().all(|ch| ch.is_ascii_alphanumeric()) {
@@ -999,7 +1004,7 @@ pub struct RssRule {
     pub start_paused: bool,
 }
 
-pub const SETTINGS_VERSION: u32 = 9;
+pub const SETTINGS_VERSION: u32 = 10;
 
 const QUIET_EFFECTS: [&str; 7] = [
     "accents",
@@ -1777,6 +1782,7 @@ mod segirt_defaults {
         let s = Settings::default();
         assert!(s.organize_by_category, "downloads go to category folders");
         assert!(!s.transparency, "the window stays opaque until the user turns transparency on");
+        assert!(!s.click_n_load, "no Click'n'Load port unless the user turns it on");
         assert_eq!(s.language, "tr");
         assert_eq!(s.when_done, "nothing", "no power action unless chosen");
         assert_eq!(s.bridge_port, DEFAULT_BRIDGE_PORT);

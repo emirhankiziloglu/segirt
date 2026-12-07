@@ -203,14 +203,7 @@ export function applyAppearance(s: Settings, scheme: Scheme, state: { effectActi
   root.dataset.motion = s.motion === 'off' || (s.motion === 'system' && reduced) ? 'off' : 'on';
   root.dataset.rounded = String(s.roundedCorners !== false);
   root.dataset.transparent = String(state.effectActive);
-  root.classList.toggle('glass', s.glassEffect !== false);
-  root.classList.toggle('glow', s.glassEffect !== false && s.hoverGlow !== false);
-  root.classList.toggle('ripple', s.clickRipple !== false);
-  root.classList.toggle('tint', s.stateGlow === true);
   root.classList.toggle('wallpaper', state.wallpaper);
-  for (const fx of ['aurora', 'spotlight', 'cards', 'progress', 'live', 'accents', 'transitions', 'state', 'fill']) {
-    root.classList.toggle(`no-fx-${fx}`, (s.effectsOff ?? []).includes(fx));
-  }
 }
 
 /** Shows (or removes) the picture behind the window. `src` is a URL or data URL. */
