@@ -58,14 +58,16 @@ export function StatusBar() {
       <Typography variant="body2" color="text.secondary" className="tabular-nums" noWrap>
         {t('{a} active · {q} queued', { a: count(stats?.active ?? 0), q: count(stats?.queued ?? 0) })}
       </Typography>
-      <Tooltip title={bridge?.running ? t('Browser extensions can reach Segirt on 127.0.0.1:{port}', { port: bridge.port }) : bridge?.error ?? t('The browser bridge is off')}>
-        <Flex direction="row" spacing={1.5} alignItems="center" sx={{ color: bridge?.running ? 'text.secondary' : 'warning.main' }}>
-          <Plug size={15} />
-          <Typography variant="body2" noWrap>
-            {bridge?.running ? t('Browser bridge on') : t('Browser bridge off')}
-          </Typography>
-        </Flex>
-      </Tooltip>
+      {!bridge?.running && (
+        <Tooltip title={bridge?.error ?? t('The browser bridge is off')}>
+          <Flex direction="row" spacing={1.5} alignItems="center" sx={{ color: 'warning.main' }}>
+            <Plug size={15} />
+            <Typography variant="body2" noWrap sx={{ color: 'inherit' }}>
+              {t('Browser bridge off')}
+            </Typography>
+          </Flex>
+        </Tooltip>
+      )}
       <Box sx={{ flex: 1 }} />
       {stats?.away && (
         <Tooltip title={t('Nobody is using the computer, so the speed limits are lifted until you return')}>
@@ -108,16 +110,19 @@ export function StatusBar() {
         </IconButton>
       </Tooltip>
       <Flex direction="row" spacing={2} alignItems="center">
-        <Power size={15} />
-        <Typography variant="body2" color="text.secondary" component="label" htmlFor="when-done" noWrap>
-          {t('When the queue finishes')}
-        </Typography>
+        <Tooltip title={t('When the queue finishes')}>
+          <Box component="span" sx={{ display: 'inline-flex', color: whenDone !== 'nothing' ? 'warning.main' : 'text.secondary' }}>
+            <Power size={15} />
+          </Box>
+        </Tooltip>
         <Select
           id="when-done"
           value={whenDone}
           onChange={(e) => patchSettings({ whenDone: e.target.value as Settings['whenDone'] })}
-          variant="outlined"
-          sx={{ minWidth: 200, '& .MuiSelect-select': { py: 1.1 } }}
+          variant="standard"
+          disableUnderline
+          inputProps={{ 'aria-label': t('When the queue finishes') }}
+          sx={{ fontSize: 14, color: whenDone !== 'nothing' ? 'warning.main' : 'text.secondary', '& .MuiSelect-select': { py: 0.5 } }}
           color={whenDone !== 'nothing' ? 'warning' : undefined}
         >
           {['nothing', 'sleep', 'shutdown', 'restart', 'quit'].map((a) => (

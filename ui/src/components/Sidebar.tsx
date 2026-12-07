@@ -55,6 +55,7 @@ import {
   RefreshCw,
   Rss,
   Settings as SettingsIcon,
+  SlidersHorizontal,
   Trash2,
   X
 } from 'lucide-react';
@@ -989,32 +990,38 @@ export function Sidebar({
           );
         })}
 
+        {/* Customising lives behind one small button; new groups and reset only show while editing. */}
         <Flex direction="row" alignItems="center" spacing={0.5} sx={{ mt: 3, mb: 1 }}>
-          <Button size="small" startIcon={<Plus size={14} />} onClick={newGroup} sx={{ flex: 1, justifyContent: 'flex-start', color: 'text.secondary' }}>
-            {t('New group')}
-          </Button>
-          <Tooltip title={editMode ? t('Done') : t('Show or hide items')}>
-            <IconButton size="small" aria-label={editMode ? t('Done') : t('Show or hide items')} aria-pressed={editMode} onClick={() => setEditMode(!editMode)} color={editMode ? 'primary' : 'default'}>
-              {editMode ? <Check size={16} /> : <Eye size={16} />}
-            </IconButton>
-          </Tooltip>
-          {!!settings?.sidebarLayout?.length && (
+          {editMode && (
+            <Button size="small" startIcon={<Plus size={14} />} onClick={newGroup} sx={{ flex: 1, justifyContent: 'flex-start', color: 'text.secondary' }}>
+              {t('New group')}
+            </Button>
+          )}
+          {editMode && !!settings?.sidebarLayout?.length && (
             <Tooltip title={t('Reset the sidebar layout')}>
               <IconButton size="small" aria-label={t('Reset the sidebar layout')} onClick={() => setConfirmReset(true)}>
                 <RefreshCw size={15} />
               </IconButton>
             </Tooltip>
           )}
+          <Tooltip title={editMode ? t('Done') : hidden.size ? t('Show hidden items ({count})', { count: hidden.size }) : t('Show or hide items')}>
+            <IconButton
+              size="small"
+              aria-label={editMode ? t('Done') : t('Show or hide items')}
+              aria-pressed={editMode}
+              onClick={() => setEditMode(!editMode)}
+              color={editMode ? 'primary' : 'default'}
+              sx={{ ml: editMode ? 0 : 'auto', color: editMode ? undefined : 'text.secondary' }}
+            >
+              {editMode ? <Check size={16} /> : <SlidersHorizontal size={15} />}
+            </IconButton>
+          </Tooltip>
         </Flex>
-        {editMode ? (
+        {editMode && (
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 2, pb: 2 }}>
             {t('Use the eye buttons to hide groups and items you do not need. Hidden ones stay here, faded, so you can show them again.')}
           </Typography>
-        ) : hidden.size ? (
-          <Button size="small" onClick={() => setEditMode(true)} sx={{ color: 'text.secondary' }}>
-            {t('{count} hidden', { count: hidden.size })}
-          </Button>
-        ) : null}
+        )}
       </Box>
 
       <Divider sx={{ mt: 2 }} />

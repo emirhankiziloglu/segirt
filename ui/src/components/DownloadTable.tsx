@@ -36,7 +36,6 @@ import {
   FolderOpen,
   Gauge,
   Globe,
-  Hash,
   Info,
   KeyRound,
   Lock,
@@ -48,7 +47,6 @@ import {
   ShieldCheck,
   Tags,
   Trash2,
-  Wifi,
   X,
   ListOrdered
 } from 'lucide-react';
@@ -179,12 +177,6 @@ function MetaLine({ d }: { d: Download }) {
         {d.toolTotal ? ` / ${bytes(d.toolTotal)}` : ''}
       </Meta>
     );
-  if (d.status === 'queued' && d.queuePos)
-    bits.push(
-      <Meta key="q" tone="brand" title={t('Place in the queue')}>
-        #{d.queuePos}
-      </Meta>
-    );
   if (d.speedLimit > 0 && d.kind !== 'torrent')
     bits.push(
       <Meta key="lim" tone="warn" icon={<Gauge size={11} />} title={t('Speed limit for this download')}>
@@ -197,39 +189,15 @@ function MetaLine({ d }: { d: Download }) {
         {d.itemIndex ?? 1}/{d.itemCount}
       </Meta>
     );
-  if (d.status === 'active' && d.connections > 0)
-    bits.push(
-      <Meta key="conn" icon={<Wifi size={11} />} title={d.kind === 'torrent' ? t('Peers') : t('Connections')}>
-        {d.kind === 'torrent' ? t('{count} peers', { count: d.connections }) : t('{active}/{total} conn.', { active: d.connections, total: d.threads })}
-      </Meta>
-    );
   if (d.scanState === 'threat')
     bits.push(
       <Meta key="scan" tone="bad" icon={<ShieldAlert size={11} />} title={t('Click to see why')} onClick={(e) => stop(e, () => toast('error', t('Antivirus') + ': ' + (d.scanDetail || t('No details'))))}>
         {t('Blocked by your antivirus')}
       </Meta>
     );
-  else if (d.scanState === 'marked')
-    bits.push(
-      <Meta key="scan" tone="ok" icon={<ShieldCheck size={11} />} title={t('Marked as downloaded from the internet, so {name} checks the file when it is opened.', { name: 'SmartScreen' })}>
-        SmartScreen
-      </Meta>
-    );
-  if (d.hashState === 'ok')
-    bits.push(
-      <Meta key="hash" tone="ok" icon={<ShieldCheck size={11} />} title={d.sha256Actual ?? ''}>
-        SHA-256
-      </Meta>
-    );
-  else if (d.hashState === 'mismatch')
+  if (d.hashState === 'mismatch')
     bits.push(
       <Meta key="hash" tone="bad" icon={<ShieldAlert size={11} />}>
-        SHA-256
-      </Meta>
-    );
-  else if (d.hashState === 'pending')
-    bits.push(
-      <Meta key="hash" icon={<Hash size={11} />} title={d.sha256Expected ?? ''}>
         SHA-256
       </Meta>
     );
@@ -257,12 +225,6 @@ function MetaLine({ d }: { d: Download }) {
     bits.push(
       <Meta key="sig" tone={sig.tone === 'bad' ? 'bad' : 'warn'} icon={<ShieldAlert size={11} />} title={t('Programs from known publishers are digitally signed. This one is not, or its signature is broken.')}>
         {t(sig.text)}
-      </Meta>
-    );
-  else if (sig)
-    bits.push(
-      <Meta key="sig" tone="ok" icon={<ShieldCheck size={11} />} title={t('Signed by {name}', { name: sig.text })}>
-        {sig.text}
       </Meta>
     );
   if (d.later && d.status === 'paused')
@@ -363,8 +325,12 @@ function Progress({ d }: { d: Download }) {
         aria-label={t('Progress')}
         sx={d.status === 'paused' ? { '& .MuiLinearProgress-bar': { bgcolor: 'text.secondary' } } : undefined}
       />
-      <Typography variant="caption" color="text.secondary" className="tabular-nums" noWrap>
-        {total ? `${percentText(p)} · ${bytes(done)} / ${bytes(total)}` : bytes(done)}
+      <Typography variant="caption" color="text.secondary" className="tabular-nums" noWrap title={total ? `${bytes(done)} / ${bytes(total)}` : undefined}>
+        {d.status === 'active' && !tool
+          ? [total ? percentText(p) : bytes(done), d.speed > 0 ? speed(d.speed) : null, d.eta != null ? duration(d.eta) : null].filter(Boolean).join(' · ')
+          : total
+            ? `${percentText(p)} · ${bytes(done)} / ${bytes(total)}`
+            : bytes(done)}
       </Typography>
     </Flex>
   );
@@ -551,7 +517,7 @@ const Row = memo(function Row({
       onKeyDown={onKey}
       aria-label={`${d.name}, ${st.label}`}
       aria-selected={checked || selected}
-      sx={{ cursor: 'default', '& td': { height: 60 }, '&:hover .row-check': { opacity: 1 } }}
+      sx={{ cursor: 'default', '& td': { height: 60 }, '&:hover .row-check': { opacity: 1 }, '& .row-actions': { opacity: selected || checked || menu ? 1 : 0, transition: 'opacity 120ms' }, '&:hover .row-actions, &:focus-within .row-actions': { opacity: 1 } }}
     >
       <TableCell padding="none" sx={{ width: 40, pl: 1 }} onClick={stop}>
         <Checkbox
@@ -587,29 +553,10 @@ const Row = memo(function Row({
       <TableCell sx={{ width: 124 }}>
         <StatusBadge tone={st.tone} label={st.label} />
       </TableCell>
-      <TableCell sx={{ width: 176, maxWidth: 0 }}>
+      <TableCell sx={{ width: 230, maxWidth: 0 }}>
         <Progress d={d} />
       </TableCell>
-      <TableCell align="right" className="tabular-nums" sx={{ width: 96, whiteSpace: 'nowrap' }}>
-        {(d.status === 'active' && d.speed > 0) || d.uploadSpeed > 0 ? (
-          <>
-            <div>{d.status === 'active' ? speed(d.speed) : '—'}</div>
-            {d.uploadSpeed > 0 && (
-              <Typography variant="caption" color="text.secondary">
-                ↑ {speed(d.uploadSpeed)}
-              </Typography>
-            )}
-          </>
-        ) : (
-          <Typography component="span" color="text.secondary">
-            —
-          </Typography>
-        )}
-      </TableCell>
-      <TableCell align="right" className="tabular-nums" sx={{ width: 84, whiteSpace: 'nowrap' }}>
-        {d.status === 'active' && d.eta != null ? duration(d.eta) : <Typography component="span" color="text.secondary">—</Typography>}
-      </TableCell>
-      <TableCell align="right" sx={{ width: 152, whiteSpace: 'nowrap', px: 1 }} onClick={stop} onDoubleClick={stop}>
+      <TableCell align="right" className="row-actions" sx={{ width: 152, whiteSpace: 'nowrap', px: 1 }} onClick={stop} onDoubleClick={stop}>
         {primary ? (
           <Tooltip title={primary.label}>
             <IconButton size="small" aria-label={primary.label} onClick={() => run(primary.run)}>
@@ -994,7 +941,7 @@ export function DownloadTable({
         size="small"
         aria-label={t('Downloads')}
         aria-multiselectable
-        sx={{ tableLayout: 'fixed', minWidth: 880, '& .MuiTableCell-stickyHeader': { top: checked.length ? 48 : 0 } }}
+        sx={{ tableLayout: 'fixed', minWidth: 720, '& .MuiTableCell-stickyHeader': { top: checked.length ? 48 : 0 } }}
       >
         <TableHead>
           <TableRow>
@@ -1009,15 +956,9 @@ export function DownloadTable({
             </TableCell>
             <TableCell>{t('File')}</TableCell>
             <TableCell sx={{ width: 124 }}>{t('Status')}</TableCell>
-            <TableCell sx={{ width: 176 }}>{t('Progress')}</TableCell>
-            <TableCell align="right" sx={{ width: 96 }}>
-              {t('Speed')}
-            </TableCell>
-            <TableCell align="right" sx={{ width: 84 }}>
-              {t('Time left')}
-            </TableCell>
+            <TableCell sx={{ width: 230 }}>{t('Progress')}</TableCell>
             <TableCell align="right" sx={{ width: 152 }}>
-              <Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
+              <Box component="span" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
                 {t('Actions')}
               </Box>
             </TableCell>

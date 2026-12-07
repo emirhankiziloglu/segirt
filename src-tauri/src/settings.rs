@@ -400,7 +400,7 @@ impl Default for Settings {
             auto_backup_dir: String::new(),
             auto_backup_keep: 6,
             sidebar_layout: Vec::new(),
-            sidebar_hidden: Vec::new(),
+            sidebar_hidden: QUIET_SIDEBAR.iter().map(|s| s.to_string()).collect(),
             sidebar_context_menu: true,
             remember_dir: false,
             remembered_dir: String::new(),
@@ -706,6 +706,10 @@ impl Settings {
             // Segirt turns Click'n'Load off by default; earlier builds had it on.
             self.click_n_load = false;
         }
+        if self.settings_version < 11 && self.sidebar_hidden.is_empty() && self.sidebar_layout.is_empty() {
+            // A sidebar nobody customised gets the quieter default.
+            self.sidebar_hidden = QUIET_SIDEBAR.iter().map(|s| s.to_string()).collect();
+        }
         self.category_folders.retain(|_, v| !v.trim().is_empty());
         for c in &mut self.custom_categories {
             if c.icon.len() > 24 || !c.icon.chars().all(|ch| ch.is_ascii_alphanumeric()) {
@@ -975,7 +979,11 @@ pub struct RssRule {
     pub start_paused: bool,
 }
 
-pub const SETTINGS_VERSION: u32 = 10;
+pub const SETTINGS_VERSION: u32 = 11;
+
+/// Sidebar rows Segirt hides until the user shows them (edit mode → eye): the rarely used
+/// status filters, the Sources group and two shortcuts that live elsewhere too.
+pub const QUIET_SIDEBAR: [&str; 5] = ["create", "extension", "group:sources", "status:paused", "status:queued"];
 
 const QUIET_EFFECTS: [&str; 7] = [
     "accents",
@@ -1754,6 +1762,7 @@ mod segirt_defaults {
         assert!(s.organize_by_category, "downloads go to category folders");
         assert!(!s.transparency, "the window stays opaque until the user turns transparency on");
         assert!(!s.click_n_load, "no Click'n'Load port unless the user turns it on");
+        assert!(s.sidebar_hidden.iter().any(|h| h == "group:sources"), "a quiet sidebar by default");
         assert_eq!(s.language, "tr");
         assert_eq!(s.when_done, "nothing", "no power action unless chosen");
         assert_eq!(s.bridge_port, DEFAULT_BRIDGE_PORT);
