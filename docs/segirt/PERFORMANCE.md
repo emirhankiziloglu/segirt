@@ -160,9 +160,46 @@ Denenen kural: 429 sonrası geri alınan bağlantı, indirmeyi en az %10 hızlan
 
 Kural hiçbir senaryoda hızlandırmadı, istek sınırlı sunucuda yavaşlattı. Geri alındı. Paylaşılan hat senaryosu (`--line-kib`) Hetzner'deki farkı yeniden üretmedi.
 
-Açık konu: istek hızı sınırlı sunucuda aria2 hâlâ belirgin şekilde önde (5,8 sn'ye karşı 8,5–9,8 sn). Segirt reddedilen bağlantıyı geri almak için bekleme süresini her retle ikiye katlıyor; aria2 küçük parçalarla daha sık deniyor.
+Açık konu: istek hızı sınırlı sunucuda aria2 hâlâ belirgin şekilde önde (5,8 sn'ye karşı 8,5–9,8 sn). Segirt reddedilen bağlantıyı geri almak için bekleme süresini her retle ikiye katlıyor; aria2 küçük parçalarla daha sık deniyor. (Bölüm 8'de çözüldü; asıl sebep bekleme değildi.)
 
 Sunucu sınırını hatırlama: bir sunucu fazla bağlantıyı reddettiyse, sonunda kabul ettiği bağlantı sayısı `host-limits.json` içinde bir hafta saklanır. Aynı sunucudan bir sonraki indirme hızlı başlangıç (16 bağlantı) yerine bu sayıyla başlar ve bunun üstüne büyümez. Böylece her indirmenin başındaki ret dalgası tekrarlanmaz. Bu davranış birim testleriyle doğrulandı. Benchmark aracı yönetici katmanını kullanmadığı için ayrıca ölçülmedi.
+
+## 8. İstek sınırlı sunucuda aria2'yi geçmek (2026-12-07)
+
+**Sebep.** Motora geçici bir zaman çizelgesi eklenerek bir indirme adım adım izlendi. Kaybın çoğu bekleme süresinin katlanmasından gelmiyordu. Üç sebep vardı:
+
+1. **Kabul edilen tek bağlantı emekliye ayrılıyordu.** 16 bağlantılık hızlı başlangıçta 15 istek 429 alıyor, hedef 1'e iniyor. Ana döngü `emekli = çalışan − hedef` sayısını, reddedilmiş ama henüz toplanmamış işçileri de sayarak kuruyordu. Artan sayı, sunucunun kabul ettiği tek bağlantıyı ilk 8 KB'ta kapattı. Yeni bağlantı 429 aldı, yaklaşık 0,85 sn kayboldu.
+2. **Yeni bağlantı, akan bağlantının hemen arkasındaki parçayı alıyordu.** Bu yüzden akan bağlantı devralma yapamıyor, her 4 MiB'lık parça için yeni istek açıyordu. Bu istekler sunucunun saniyede 2 istek hakkını yiyor, 429 alıyor ve 0,8 sn geri çekiliyordu.
+3. **Bitişte reddedilen parça boşta kalıyordu.** Parçalar bitince işini bitiren bağlantı başkasının kalanının yarısını alıyor (çalma). Bu istek 429 alınca çalınan yarıyı kimse okumuyordu, çünkü asıl bağlantının sonu çoktan kısaltılmıştı. Geri çekilme süresi boyunca o alan boşta bekliyordu.
+
+Ayrıca geri kazanılan bağlantı ancak 3 sn ret almazsa kabul sayılıyordu. Bu yüzden her yeni bağlantı yaklaşık 5 sn sürüyordu.
+
+**Değişiklikler** (`src-tauri/src/engine/mod.rs`):
+
+- Emekliye ayırma artık yalnızca akan bağlantıları sayar (`Streaming` sayacı). Hedeften fazla akan bağlantı varsa, fazlası kadar bağlantı kapanır. İsteği hâlâ yanıt bekleyen işçiler hesaba girmez.
+- `pick_free`: yeni bağlantı önce kimsenin ilerlemediği boş parçayı alır. Böyle bir parça yoksa, akan bir bağlantının ilerlediği en uzun boş dizinin ortasından başlar. İlk yarı devralma ile aynı istekte okunur.
+- `hand_back`: 429 alan, el değmemiş parça hemen önündeki meşgul bağlantıya geri verilir. O bağlantı yeni istek açmadan okumaya devam eder.
+- Geri kazanma: deneme bağlantısı akmaya başlar başlamaz kabul sayılır. Sonraki deneme 200 ms sonra gelir. Ret sonrası ilk bekleme 2 sn yerine 1 sn. Retler sürdükçe bekleme yine ikiye katlanır (en çok 30 sn). Hedef artınca bağlantı bir sonraki 200 ms'lik turu beklemeden açılır.
+
+Adım adım tek çalışmalık ölçümler (izlemeli derleme, varsayılan ayar): yalnız "akınca kabul" 10,4 sn sürdü, tek başına işe yaramadı. Emekli düzeltmesi ve `pick_free` ile 6,9 / 6,1 sn. Anında açma ve 1 sn bekleme ile 4,9 / 4,9 / 6,1 sn. `hand_back` ile beş çalışmada 4,7–5,1 sn.
+
+**Ölçümler.** Eski ve yeni derleme aynı oturumda, 3 tekrar, medyan (`docs/segirt/bench/regain2-*-{old,new}.json`):
+
+| Senaryo | Segirt eski | Segirt yeni | aria2 `-x16 -k1M` |
+|---|---|---|---|
+| İstek sınırlı, varsayılan (64 MiB, 2 istek/sn) | 9,52 sn (9,71 / 8,12 / 9,52) | **5,19 sn** (5,02 / 5,33 / 5,19) | 5,86–5,89 sn |
+| İstek sınırlı, 16 sabit | 9,43 sn | **5,02 sn** | — |
+| İstek sınırlı, kapalı aralık (`--closed-ranges`) | 10,30 sn | 6,19 sn | — |
+| Paylaşılan hat, varsayılan (128 MiB, toplam 20 MiB/sn, 2 istek/sn) | 8,55 sn | 7,18 sn | 6,67–6,72 sn |
+| Paylaşılan hat, 16 sabit | 7,80 sn | 7,25 sn | — |
+| Normal, varsayılan (128 MiB, bağlantı başına 4 MiB/sn) | 2,62 sn | 2,74 sn | 2,58–2,67 sn |
+| Normal, 16 sabit | 2,66 sn | 2,65 sn | — |
+
+İstek sınırlı sunucuda varsayılan indirme 9,5 sn'den 5,2 sn'ye indi ve aria2'yi geçti. Kabul edilen istek sayısı 16'dan 9'a düştü, en çok eşzamanlı bağlantı 4'ten 8'e çıktı. Ret sayısı aynı kaldı (17–18). Bunların çoğu hızlı başlangıçtaki ilk dalgadan geliyor. Paylaşılan hatta da hızlandı. Burada aria2 hâlâ yaklaşık 0,5 sn önde.
+
+Normal senaryodaki 0,12 sn'lik fark için iki derleme aynı sunucuda sırayla 8'er kez çalıştırıldı. Eski derlemenin medyanı 2,47 sn (bir çalışma 2,16 sn), yenisinin 2,48 sn. Fark yok. Tek bağlantılı satırlar üç senaryoda da değişmedi.
+
+Birim testleri: `new_connections_start_where_no_stream_is_headed`, `a_refused_steal_goes_back_to_the_connection_before_it`, `only_connections_beyond_the_target_that_stream_retire`. Devralma testi yeni parça seçimine göre güncellendi.
 
 ## Tekrarlamak için
 
@@ -188,6 +225,10 @@ node scripts/bench/resume.mjs
 
 ```bash
 node scripts/bench/run.mjs --local --repeats 2 --size-mib 64 --rate-kib 4096 --latency-ms 40 --req-rate 2 --req-burst 2 --ab
+```
+
+```bash
+node scripts/bench/run.mjs --local --repeats 3 --size-mib 128 --rate-kib 0 --line-kib 20480 --latency-ms 40 --req-rate 2 --req-burst 2
 ```
 
 ```bash

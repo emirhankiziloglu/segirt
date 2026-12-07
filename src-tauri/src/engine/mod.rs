@@ -44,11 +44,14 @@ const GROW_MIN_LEFT: u64 = 32 * 1024 * 1024;
 pub const GROW_CAP: u32 = 64;
 pub const FAST_START: u32 = 16;
 /// After a site refused a connection (429/503), one connection is tried again after this long;
-/// the wait doubles while the site keeps refusing, up to REGAIN_MAX.
-const REGAIN_AFTER: Duration = Duration::from_secs(2);
+/// the wait doubles while the site keeps refusing, up to REGAIN_MAX. A site that limits
+/// requests per second refills its allowance within about a second.
+const REGAIN_AFTER: Duration = Duration::from_secs(1);
 const REGAIN_MAX: Duration = Duration::from_secs(30);
-/// A regained connection that was not refused within this long counts as accepted.
+/// A regained connection counts as accepted once it streams, or when it was not refused
+/// within REGAIN_SETTLE. After an accepted one the next is tried REGAIN_NEXT later.
 const REGAIN_SETTLE: Duration = Duration::from_secs(3);
+const REGAIN_NEXT: Duration = Duration::from_millis(200);
 const REGAIN_MIN_LEFT: u64 = 4 * 1024 * 1024;
 
 pub static REPLACE_SLOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
@@ -152,6 +155,50 @@ fn split_plan(segs: &[Seg], now: Instant, thief: Option<f64>) -> Option<(usize, 
         .map(|(i, at, _)| (i, at))
 }
 
+/// A free segment nobody has touched; a connection streaming right before it may take it over.
+fn untouched(s: &Seg) -> bool {
+    !s.busy && s.end > s.start && s.pos == s.start && s.written == s.start
+}
+
+/// The non-empty segment that ends where `s` starts.
+fn before<'a>(segs: &'a [Seg], s: &Seg) -> Option<&'a Seg> {
+    segs.iter().find(|b| b.end == s.start && b.end > b.start)
+}
+
+/// The free segment a new connection should start on. A connection that reaches the end of its
+/// segment carries on into the untouched one behind it (`extend`), so a run of untouched free
+/// segments behind a busy or free one will be read without a new request. A segment nothing
+/// leads into is taken first; otherwise the new connection starts halfway into the longest run,
+/// leaving its first half to the connection already headed there. Starting right behind a
+/// streaming connection would cut it short and cost one more request for every segment, which
+/// a site that limits requests per second answers with 429.
+fn pick_free(segs: &[Seg]) -> Option<usize> {
+    let free = |s: &Seg| !s.busy && s.pos < s.end;
+    let fed = |s: &Seg| untouched(s) && before(segs, s).is_some_and(|b| b.busy || free(b));
+    let heads = segs.iter().enumerate().filter(|(_, s)| free(s) && !fed(s));
+    if let Some((i, _)) = heads.min_by_key(|(_, s)| s.start) {
+        return Some(i);
+    }
+    let mut best: Option<(u64, usize)> = None;
+    for (i, s) in segs.iter().enumerate() {
+        if !(free(s) && before(segs, s).is_some_and(|b| b.busy)) {
+            continue;
+        }
+        let mut run = vec![i];
+        let mut end = s.end;
+        while let Some(j) = segs.iter().position(|n| n.start == end && untouched(n)) {
+            run.push(j);
+            end = segs[j].end;
+        }
+        let bytes = end - s.start;
+        if best.is_none_or(|(b, _)| bytes > b) {
+            best = Some((bytes, run[run.len() / 2]));
+        }
+    }
+    best.map(|(_, i)| i)
+        .or_else(|| segs.iter().position(free))
+}
+
 pub struct Progress {
     segs: Mutex<Vec<Seg>>,
     total: AtomicU64,
@@ -159,7 +206,6 @@ pub struct Progress {
     single_pos: AtomicU64,
     pub connections: AtomicU32,
     pub target: AtomicU32,
-    retire: AtomicU32,
     ceiling: AtomicU32,
     working: AtomicU32,
     proven: AtomicU32,
@@ -167,6 +213,8 @@ pub struct Progress {
     wanted: AtomicU32,
     /// How many connections the site has refused so far.
     refusals: AtomicU32,
+    /// Connections whose response is open and streaming right now.
+    streaming: AtomicU32,
 }
 
 impl Progress {
@@ -190,12 +238,12 @@ impl Progress {
             single_pos: AtomicU64::new(0),
             connections: AtomicU32::new(0),
             target: AtomicU32::new(threads.max(1)),
-            retire: AtomicU32::new(0),
             ceiling: AtomicU32::new(0),
             working: AtomicU32::new(0),
             proven: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
             refusals: AtomicU32::new(0),
+            streaming: AtomicU32::new(0),
         })
     }
 
@@ -321,7 +369,7 @@ impl Progress {
     fn claim(&self, speed: Option<f64>) -> Option<usize> {
         let mut segs = self.segs.lock();
         let now = Instant::now();
-        if let Some(i) = segs.iter().position(|s| !s.busy && s.pos < s.end) {
+        if let Some(i) = pick_free(&segs) {
             segs[i].busy = true;
             segs[i].since = Some((now, segs[i].pos));
             return Some(i);
@@ -359,6 +407,21 @@ impl Progress {
         true
     }
 
+    /// Gives the untouched segment `idx`, whose request the site refused, to the busy
+    /// connection right before it, which reads on into it without a new request. Otherwise a
+    /// refused steal leaves a gap that nobody reads until the refused worker asks again.
+    fn hand_back(&self, idx: usize) {
+        let mut segs = self.segs.lock();
+        let s = segs[idx];
+        if !untouched(&s) {
+            return;
+        }
+        if let Some(j) = segs.iter().position(|b| b.busy && b.end == s.start) {
+            segs[j].end = s.end;
+            segs[idx].end = s.start;
+        }
+    }
+
     fn release(&self, idx: usize) -> Option<f64> {
         let mut segs = self.segs.lock();
         let s = &mut segs[idx];
@@ -394,22 +457,6 @@ impl Progress {
         }
         segs[idx].since = Some((now, segs[idx].pos));
         true
-    }
-
-    fn should_retire(&self) -> bool {
-        let mut current = self.retire.load(Ordering::Relaxed);
-        while current > 0 {
-            match self.retire.compare_exchange_weak(
-                current,
-                current - 1,
-                Ordering::SeqCst,
-                Ordering::Relaxed,
-            ) {
-                Ok(_) => return true,
-                Err(actual) => current = actual,
-            }
-        }
-        false
     }
 }
 
@@ -812,18 +859,30 @@ async fn single_attempt(job: &Job) -> Result<bool> {
 }
 
 /// Wins back connections a site refused (see `give_way`): one at a time, after a wait that
-/// doubles while the site keeps refusing. With segment takeover each regained connection is one
-/// request for a long stretch of the file, so asking again costs the site little.
+/// doubles while the site keeps refusing. A trial counts as accepted once its connection
+/// streams, and the next follows REGAIN_NEXT later. With segment takeover each regained
+/// connection is one request for a long stretch of the file, so asking again costs the site
+/// little.
 struct Regain {
     seen: u32,
     changed: Instant,
+    /// Wait after a refusal; doubles while trials keep being refused.
     wait: Duration,
-    trial: Option<Instant>,
+    /// Wait before the next trial: `wait` after a refusal, REGAIN_NEXT after an accepted trial.
+    gap: Duration,
+    /// When the trial connection was asked for and how many connections it makes.
+    trial: Option<(Instant, u32)>,
 }
 
 impl Regain {
     fn new() -> Self {
-        Self { seen: 0, changed: Instant::now(), wait: REGAIN_AFTER, trial: None }
+        Self {
+            seen: 0,
+            changed: Instant::now(),
+            wait: REGAIN_AFTER,
+            gap: REGAIN_AFTER,
+            trial: None,
+        }
     }
 
     fn tick(&mut self, job: &Job, running: u32) {
@@ -836,21 +895,27 @@ impl Regain {
             if self.trial.take().is_some() {
                 self.wait = (self.wait * 2).min(REGAIN_MAX);
             }
+            self.gap = self.wait;
             return;
         }
-        if let Some(at) = self.trial {
-            if now.duration_since(at) < REGAIN_SETTLE {
+        if let Some((at, want)) = self.trial {
+            // Accepted as soon as every connection asked for is streaming; a site that limits
+            // how many requests it takes per second accepts the next one shortly after.
+            let streaming = p.streaming.load(Ordering::Relaxed) >= want;
+            if !streaming && now.duration_since(at) < REGAIN_SETTLE {
                 return;
             }
             self.trial = None;
             self.wait = REGAIN_AFTER;
+            self.gap = REGAIN_NEXT;
+            self.changed = now;
         }
         let wanted = p.wanted.load(Ordering::Relaxed);
         let target = p.target.load(Ordering::Relaxed);
         if wanted == 0
             || target >= wanted
             || running < target
-            || now.duration_since(self.changed) < self.wait
+            || now.duration_since(self.changed) < self.gap
             || job.limiters.iter().any(|l| l.limited())
             || p.total().unwrap_or(0).saturating_sub(p.downloaded()) < REGAIN_MIN_LEFT
         {
@@ -860,7 +925,7 @@ impl Regain {
             .compare_exchange(target, target + 1, Ordering::Relaxed, Ordering::Relaxed)
             .is_ok()
         {
-            self.trial = Some(now);
+            self.trial = Some((now, target + 1));
             self.changed = now;
         }
     }
@@ -1005,14 +1070,13 @@ async fn run_segmented(job: Arc<Job>, total: u64) -> Result<bool> {
             spawned += 1;
         }
         let running = set.len() as u32;
-        if running > target && job.progress.retire.load(Ordering::Relaxed) == 0 {
-            job.progress
-                .retire
-                .store(running - target, Ordering::Relaxed);
-        }
         job.progress.connections.store(running, Ordering::Relaxed);
         grower.tick(&job, running, gave_up);
         regain.tick(&job, running);
+        if job.progress.target.load(Ordering::Relaxed) > target {
+            // Open the added connection now rather than on the next tick.
+            continue;
+        }
 
         if set.is_empty() {
             if job.progress.is_complete() {
@@ -1074,6 +1138,43 @@ enum SegEnd {
     Retired,
 }
 
+/// Counts a connection in `Progress::streaming` while its response is open.
+struct Streaming<'a>(&'a Progress, bool);
+
+impl<'a> Streaming<'a> {
+    fn new(p: &'a Progress) -> Self {
+        p.streaming.fetch_add(1, Ordering::Relaxed);
+        Self(p, true)
+    }
+
+    /// True when more connections stream than the download wants (the user lowered the count,
+    /// or growing was undone); this connection then stops. Only streaming connections count:
+    /// workers whose request is still waiting, and may yet be refused, are never retired for.
+    fn retire(&mut self) -> bool {
+        let p = self.0;
+        let target = p.target.load(Ordering::Relaxed).max(1);
+        let mut now = p.streaming.load(Ordering::Relaxed);
+        while now > target {
+            match p.streaming.compare_exchange_weak(now, now - 1, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => {
+                    self.1 = false;
+                    return true;
+                }
+                Err(actual) => now = actual,
+            }
+        }
+        false
+    }
+}
+
+impl Drop for Streaming<'_> {
+    fn drop(&mut self) {
+        if self.1 {
+            self.0.streaming.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
 struct Working<'a>(&'a Progress, bool);
 
 impl Drop for Working<'_> {
@@ -1105,6 +1206,9 @@ async fn worker(job: Arc<Job>, file: Arc<File>, cancel: CancellationToken) -> Re
         };
         let moved = job.progress.segs.lock()[idx].pos.saturating_sub(started_at);
         speed = job.progress.release(idx).or(speed);
+        if matches!(&outcome, Err(e) if e.is::<Refused>()) {
+            job.progress.hand_back(idx);
+        }
         if moved > 0 && !worked.1 {
             worked.1 = true;
             job.progress.started_working();
@@ -1225,6 +1329,7 @@ async fn fetch_segment(
         }
         _ => {}
     }
+    let mut streaming = Streaming::new(&job.progress);
 
     let mut writer = SegWriter {
         job,
@@ -1303,7 +1408,7 @@ async fn fetch_segment(
             if writer.buf.len() >= FLUSH_AT {
                 writer.flush().map_err(DiskError)?;
             }
-            if job.progress.should_retire() {
+            if streaming.retire() {
                 return Ok(SegEnd::Retired);
             }
             if replace_slow && slow_check.elapsed() >= SLOW_CHECK_EVERY {
@@ -1722,8 +1827,14 @@ pub(crate) mod tests {
             assert_eq!(covered, 64 * M);
         }
         let third = p.claim(None).unwrap();
-        assert_eq!(p.segs.lock()[third].start, 32 * M);
+        assert_eq!(
+            p.segs.lock()[third].start,
+            48 * M,
+            "a new connection leaves the segment right behind a streaming one to it"
+        );
         p.segs.lock()[first].pos = 32 * M;
+        assert!(p.extend(first), "segment 3 is still free and untouched");
+        p.segs.lock()[first].pos = 48 * M;
         assert!(!p.extend(first), "the next segment has its own connection");
 
         // A segment that already holds data (from a resumed download) is never streamed over.
@@ -1767,6 +1878,60 @@ pub(crate) mod tests {
         assert_eq!(used.len(), 1, "one connection read the whole file in one response: {segs:?}");
         assert_eq!((used[0].start, used[0].end), (0, total));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn new_connections_start_where_no_stream_is_headed() {
+        const M: u64 = 1024 * 1024;
+        let p = Progress::new(Some(64 * M), &[], 16);
+        p.init_segments(64 * M);
+        let start = |i: usize| p.segs.lock()[i].start;
+        let a = p.claim(None).unwrap();
+        assert_eq!(start(a), 0, "nothing leads into the first segment");
+        let b = p.claim(None).unwrap();
+        assert_eq!(start(b), 32 * M, "halfway into the run the first connection streams into");
+        let c = p.claim(None).unwrap();
+        assert_eq!(start(c), 16 * M);
+        // A segment that holds data from an earlier run is taken before any run is split.
+        p.segs.lock()[13].pos = 52 * M + 1;
+        p.segs.lock()[13].written = 52 * M + 1;
+        let d = p.claim(None).unwrap();
+        assert_eq!(d, 13);
+    }
+
+    #[test]
+    fn a_refused_steal_goes_back_to_the_connection_before_it() {
+        const M: u64 = 1024 * 1024;
+        let p = Progress::new(Some(64 * M), &[], 4);
+        p.init_segments(64 * M);
+        for _ in 0..4 {
+            p.claim(None).unwrap();
+        }
+        let stolen = p.claim(None).unwrap();
+        let (from, to) = { let s = p.segs.lock()[stolen]; (s.start, s.end) };
+        let victim = p.segs.lock().iter().position(|s| s.end == from).unwrap();
+        p.release(stolen);
+        p.hand_back(stolen);
+        let segs = p.segs.lock();
+        assert_eq!(segs[victim].end, to, "the connection before it reads on into it");
+        assert_eq!(segs[stolen].end, segs[stolen].start);
+        let covered: u64 = segs.iter().map(|s| s.end - s.start).sum();
+        assert_eq!(covered, 64 * M);
+    }
+
+    #[test]
+    fn only_connections_beyond_the_target_that_stream_retire() {
+        let p = Progress::new(Some(64 * 1024 * 1024), &[], 2);
+        let mut a = Streaming::new(&p);
+        let mut b = Streaming::new(&p);
+        assert!(!a.retire(), "two streaming, two wanted");
+        let mut c = Streaming::new(&p);
+        assert!(c.retire());
+        assert!(!a.retire() && !b.retire(), "one excess retires one connection");
+        drop(c);
+        assert_eq!(p.streaming.load(Ordering::Relaxed), 2);
+        drop((a, b));
+        assert_eq!(p.streaming.load(Ordering::Relaxed), 0);
     }
 
     #[test]
