@@ -6,13 +6,14 @@ import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogT
 import { BarChart3, Download as DownloadIcon, FileQuestion, FolderOpen, Globe, Library, Search, SearchX, Trash2, X } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { t, tc, locale } from '../../lib/i18n';
-import { bytes, count, extension } from '../../lib/format';
-import { CATEGORIES, PROGRAM_FILE, categoryInfo, type CategoryInfo } from '../../lib/model';
-import { goTo, openAdd, patchSettings, run, toast, useApp } from '../../lib/store';
+import { bytes, count } from '../../lib/format';
+import { PROGRAM_FILE, categoryInfo, type CategoryInfo } from '../../lib/model';
+import { getState, goTo, openAdd, patchSettings, refreshLibrary, run, setLibrary, setLibraryFilter, toast, useApp } from '../../lib/store';
 import type { Category, CleanupItem, HistoryItem, LibraryFileState, RuleHint } from '../../types';
 import { shadow } from '../../theme';
 import { EmptyState, IconBox, StatusBadge } from '../common';
 import { Flex } from '../Flex';
+import { libraryCategory } from '../../lib/views';
 import { CleanupCard, RuleHintCard } from './LibraryHelpers';
 
 const MAX_SHOWN = 600;
@@ -21,16 +22,6 @@ const CHECK_BATCH = 200;
 const DAY = 86_400_000;
 
 type Filter = 'all' | 'missing' | Category;
-
-/** The item's category: the one the user picked when it is a built-in one, else the recorded one, else by extension (older entries). */
-function categoryOfItem(i: HistoryItem): CategoryInfo {
-  const picked = i.custom && !i.custom.startsWith('custom:') ? i.custom : '';
-  const key = (picked || i.category || '') as Category;
-  if (CATEGORIES.some((c) => c.key === key)) return categoryInfo(key);
-  if (i.kind === 'media') return categoryInfo('video');
-  const ext = extension(i.name).toLowerCase();
-  return CATEGORIES.find((c) => c.defaults.includes(ext)) ?? categoryInfo('other');
-}
 
 function startOfDay(ms: number): number {
   const d = new Date(ms);
@@ -77,10 +68,12 @@ function Thumb({ item, cat }: { item: HistoryItem; cat: CategoryInfo }) {
 
 export function LibraryPage() {
   const historyEnabled = useApp((s) => s.settings?.historyEnabled !== false);
-  const [items, setItems] = useState<HistoryItem[]>([]);
+  const items = useApp((s) => s.library) ?? [];
+  const setItems = (change: (list: HistoryItem[]) => HistoryItem[]) => setLibrary(change(getState().library ?? []));
   const [files, setFiles] = useState<Record<string, LibraryFileState>>({});
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const filter = useApp((s) => s.libraryFilter) as Filter;
+  const setFilter = (f: Filter) => setLibraryFilter(f);
   const [site, setSite] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -92,7 +85,7 @@ export function LibraryPage() {
   const now = Date.now();
 
   const load = useCallback(async () => {
-    setItems(await api.downloadHistory().catch(() => [] as HistoryItem[]));
+    await refreshLibrary();
     setLoading(false);
   }, []);
   const loadHints = useCallback(() => api.libraryRuleHints().then(setHints).catch(() => {}), []);
@@ -103,7 +96,7 @@ export function LibraryPage() {
     void loadCleanup();
   }, [load, loadHints, loadCleanup]);
 
-  const cats = useMemo(() => new Map(items.map((i) => [i.id, categoryOfItem(i)])), [items]);
+  const cats = useMemo(() => new Map(items.map((i) => [i.id, libraryCategory(i)])), [items]);
 
   const matching = useMemo(() => {
     const q = search.trim().toLocaleLowerCase();
@@ -191,7 +184,7 @@ export function LibraryPage() {
       await api.downloadHistoryClear();
       return true;
     });
-    if (ok) setItems([]);
+    if (ok) setLibrary([]);
   };
 
   const chip = (key: Filter, label: string, n: number, cat?: CategoryInfo) => {
@@ -249,7 +242,7 @@ export function LibraryPage() {
       {items.length > 0 && (
         <Flex direction="row" alignItems="center" spacing={1.5} sx={{ px: 6, pb: 3, flexWrap: 'wrap', rowGap: 1.5 }} role="toolbar" aria-label={t('Filter the library')}>
           {chip('all', t('All'), counts.all)}
-          {CATEGORIES.filter((c) => counts[c.key]).map((c) => chip(c.key, t(c.label), counts[c.key], c))}
+          {filter !== 'all' && filter !== 'missing' && chip(filter, t(categoryInfo(filter as Category).label), counts[filter] ?? 0, categoryInfo(filter as Category))}
           {counts.missing > 0 && chip('missing', t('Not found'), counts.missing)}
           {site && <Chip label={site} onDelete={() => setSite(null)} icon={<Globe size={14} />} sx={{ fontWeight: 600, '& .MuiChip-icon': { ml: 1.25 } }} />}
         </Flex>

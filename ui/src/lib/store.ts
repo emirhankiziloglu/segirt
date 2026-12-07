@@ -2,7 +2,7 @@ import { useSelector } from './useSelector';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { api, errorText } from './api';
 import { loadLanguage, t } from './i18n';
-import type { AddRequest, BridgeStatus, CaptchaRequest, Download, GlobalStats, Pending, PowerCountdown, Settings } from '../types';
+import type { AddRequest, BridgeStatus, CaptchaRequest, Download, GlobalStats, HistoryItem, Pending, PowerCountdown, Settings } from '../types';
 import type { Page } from './model';
 
 export interface Toast {
@@ -50,6 +50,9 @@ export interface AppState {
   captchaPanel: boolean;
   /** Free and total space of the download folder's drive. */
   disk: { free: number; total: number } | null;
+  /** The Library's entries (null until first loaded) and its category filter ("all", "missing" or a category). */
+  library: HistoryItem[] | null;
+  libraryFilter: string;
 }
 
 let state: AppState = {
@@ -74,7 +77,9 @@ let state: AppState = {
   notices: [],
   captchas: [],
   captchaPanel: false,
-  disk: null
+  disk: null,
+  library: null,
+  libraryFilter: 'all'
 };
 
 const listeners = new Set<() => void>();
@@ -163,6 +168,24 @@ function pushNotice(kind: InAppNotice['kind'], d: Download) {
 
 export function dismissNotice(id: number) {
   set({ notices: state.notices.filter((n) => n.id !== id) });
+}
+
+export async function refreshLibrary() {
+  const list = await api.downloadHistory().catch(() => null);
+  if (list) set({ library: list });
+}
+
+export function setLibrary(list: HistoryItem[]) {
+  set({ library: list });
+}
+
+export function setLibraryFilter(filter: string) {
+  set({ libraryFilter: filter });
+}
+
+/** Opens the Library on a category ("all" for everything). */
+export function openLibrary(filter = 'all') {
+  set({ libraryFilter: filter, page: 'history' });
 }
 
 export function setCaptchaPanel(open: boolean) {

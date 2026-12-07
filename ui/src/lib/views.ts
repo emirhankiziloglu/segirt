@@ -4,8 +4,9 @@
 //   kind:http | kind:media | kind:torrent
 //   tag:<name> | custom:<category> | <category>
 //   queue:main | queue:<id>                        named queues (settings.queues)
-import type { CustomCategory, Download, Settings } from '../types';
-import { CATEGORIES, inView, type View } from './model';
+import type { Category, CustomCategory, Download, HistoryItem, Settings } from '../types';
+import { CATEGORIES, categoryInfo, inView, type CategoryInfo, type View } from './model';
+import { extension } from './format';
 import { t } from './i18n';
 import { getState } from './store';
 
@@ -62,4 +63,14 @@ export function viewTitle(view: string): string {
   if (view === 'queue:main') return t('Main queue');
   if (view.startsWith('queue:')) return getState().settings?.queues?.find((q) => q.id === view.slice(6))?.name ?? t('Queue');
   return t(VIEW_TITLES[view] ?? CATEGORIES.find((c) => c.key === view)?.label ?? 'All downloads');
+}
+
+/** A library entry's category: the one the user picked when it is a built-in one, else the recorded one, else by extension (older entries). */
+export function libraryCategory(i: HistoryItem): CategoryInfo {
+  const picked = i.custom && !i.custom.startsWith('custom:') ? i.custom : '';
+  const key = (picked || i.category || '') as Category;
+  if (CATEGORIES.some((c) => c.key === key)) return categoryInfo(key);
+  if (i.kind === 'media') return categoryInfo('video');
+  const ext = extension(i.name).toLowerCase();
+  return CATEGORIES.find((c) => c.defaults.includes(ext)) ?? categoryInfo('other');
 }

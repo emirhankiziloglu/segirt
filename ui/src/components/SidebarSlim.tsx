@@ -1,5 +1,5 @@
-// The sidebar holds places, not filters: Downloads (what is downloading) and the Library (what you
-// have), plus a "Needs you" list that only appears while something waits for the user: failed
+// The sidebar holds places: Downloads (what is downloading) and the Library (what you have) with
+// its categories in colour (each opens the Library on that category), plus a "Needs you" list that only appears while something waits for the user: failed
 // downloads, expired links, CAPTCHAs, archives that ask for a password. Status, queue, tag and
 // category filters live in the download list itself (ViewFilter.tsx).
 import { useEffect, useMemo } from 'react';
@@ -8,10 +8,10 @@ import { AlertTriangle, ArrowDownToLine, KeyRound, Library, Link2Off, Lock, Rss,
 import type { LucideIcon } from 'lucide-react';
 import { t } from '../lib/i18n';
 import { bytes, count } from '../lib/format';
-import { goTo, openSettings, refreshDisk, setCaptchaPanel, useApp } from '../lib/store';
-import type { Page, View } from '../lib/model';
-import { matchesView } from '../lib/views';
-import { SegirtMark } from './common';
+import { goTo, openLibrary, openSettings, refreshDisk, refreshLibrary, setCaptchaPanel, useApp } from '../lib/store';
+import { CATEGORIES, type Page, type View } from '../lib/model';
+import { libraryCategory, matchesView } from '../lib/views';
+import { IconBox, SegirtMark } from './common';
 import { Flex } from './Flex';
 
 export const SIDEBAR_WIDTH = 232;
@@ -22,6 +22,7 @@ function NavItem({
   n,
   active = false,
   tone,
+  color,
   onClick
 }: {
   icon: LucideIcon;
@@ -30,6 +31,8 @@ function NavItem({
   active?: boolean;
   /** "Needs you" rows take the warning colour. */
   tone?: 'warn';
+  /** A category row: its icon in a tile of the category's colour. */
+  color?: string;
   onClick: () => void;
 }) {
   return (
@@ -54,7 +57,7 @@ function NavItem({
         '&:focus-visible': { outline: `2px solid ${th.vars.palette.brand.main}`, outlineOffset: -2 }
       })}
     >
-      <Icon size={18} strokeWidth={active ? 2.2 : 1.9} style={{ flexShrink: 0 }} />
+      {color ? <IconBox icon={Icon} size={26} color={color} active={active} /> : <Icon size={18} strokeWidth={active ? 2.2 : 1.9} style={{ flexShrink: 0 }} />}
       <Box component="span" sx={{ flex: 1, textAlign: 'left', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
       </Box>
@@ -71,6 +74,21 @@ export function Sidebar({ view, page, onView }: { view: View; page: Page; onView
   const settings = useApp((s) => s.settings);
   const downloads = useApp((s) => s.downloads);
   const captchas = useApp((s) => s.captchas.length);
+  const library = useApp((s) => s.library);
+  const libraryFilter = useApp((s) => s.libraryFilter);
+  // A finished download joins the Library: count it again when one finishes.
+  const finished = useMemo(() => downloads.filter((d) => d.status === 'completed').length, [downloads]);
+  useEffect(() => {
+    void refreshLibrary();
+  }, [finished]);
+  const libCounts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const i of library ?? []) {
+      const k = libraryCategory(i).key;
+      c[k] = (c[k] ?? 0) + 1;
+    }
+    return c;
+  }, [library]);
   const disk = useApp((s) => s.disk);
   const version = useApp((s) => s.version);
   useApp((s) => s.langRev);
@@ -114,7 +132,19 @@ export function Sidebar({ view, page, onView }: { view: View; page: Page; onView
 
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', mx: -1, px: 1 }}>
         <NavItem icon={ArrowDownToLine} label={t('Downloads')} n={n.running} active={onDownloads && !needsView} onClick={() => onView('all')} />
-        <NavItem icon={Library} label={t('Library')} active={page === 'history'} onClick={() => goTo('history')} />
+        <NavItem icon={Library} label={t('Library')} n={library?.length} active={page === 'history' && libraryFilter === 'all'} onClick={() => openLibrary('all')} />
+        {CATEGORIES.filter((c) => libCounts[c.key]).map((c) => (
+          <Box key={c.key} sx={{ pl: 2 }}>
+            <NavItem
+              icon={c.icon}
+              label={t(c.label)}
+              n={libCounts[c.key]}
+              color={c.color}
+              active={page === 'history' && libraryFilter === c.key}
+              onClick={() => openLibrary(page === 'history' && libraryFilter === c.key ? 'all' : c.key)}
+            />
+          </Box>
+        ))}
         {rss && <NavItem icon={Rss} label={t('RSS')} active={page === 'rss'} onClick={() => goTo('rss')} />}
 
         {needs.length > 0 && (
