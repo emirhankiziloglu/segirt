@@ -2256,7 +2256,7 @@ pub async fn to_h264(
     let status = tokio::select! {
         _ = cancel.cancelled() => {
             kill_tree(&mut child, pid).await;
-            let _ = tokio::fs::remove_file(&part).await;
+            let _ = tokio::fs::remove_file(part).await;
             bail!("cancelled");
         }
         s = child.wait() => s?,
@@ -2267,7 +2267,7 @@ pub async fn to_h264(
             use tokio::io::AsyncReadExt;
             let _ = e.read_to_string(&mut msg).await;
         }
-        let _ = tokio::fs::remove_file(&part).await;
+        let _ = tokio::fs::remove_file(part).await;
         bail!(
             "FFmpeg could not convert the video: {}",
             msg.lines().last().unwrap_or("unknown error")
@@ -2434,9 +2434,34 @@ pub async fn merge(
     user_agent: Option<&str>,
     dest: &Path,
     cancel: CancellationToken,
+    on_event: impl FnMut(MediaEvent),
+) -> Result<bool> {
+    let home = dest.parent().unwrap_or(Path::new("."));
+    let part = match (prepare_parts_dir(home), dest.file_name()) {
+        (Some(parts), Some(name)) => {
+            let mut n = name.to_os_string();
+            n.push(".part.mp4");
+            parts.join(n)
+        }
+        _ => dest.with_extension("part.mp4"),
+    };
+    let result = join_streams(ffmpeg_dir, video, audio, referrer, user_agent, dest, &part, cancel, on_event).await;
+    tidy_parts_dir(home);
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn join_streams(
+    ffmpeg_dir: &Path,
+    video: &str,
+    audio: &str,
+    referrer: Option<&str>,
+    user_agent: Option<&str>,
+    dest: &Path,
+    part: &Path,
+    cancel: CancellationToken,
     mut on_event: impl FnMut(MediaEvent),
 ) -> Result<bool> {
-    let part = dest.with_extension("part.mp4");
     let mut cmd = Command::new(ffmpeg_dir.join(exe("ffmpeg")));
     cmd.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y"]);
     for url in [video, audio] {
@@ -2463,7 +2488,7 @@ pub async fn merge(
         "-f",
         "mp4",
     ])
-    .arg(&part)
+    .arg(part)
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped())
@@ -2493,7 +2518,7 @@ pub async fn merge(
         let line = tokio::select! {
             _ = cancel.cancelled() => {
                 kill_tree(&mut child, pid).await;
-                let _ = tokio::fs::remove_file(&part).await;
+                let _ = tokio::fs::remove_file(part).await;
                 return Ok(false);
             }
             l = lines.next_line() => l,
@@ -2517,28 +2542,101 @@ pub async fn merge(
     let status = tokio::select! {
         _ = cancel.cancelled() => {
             kill_tree(&mut child, pid).await;
-            let _ = tokio::fs::remove_file(&part).await;
+            let _ = tokio::fs::remove_file(part).await;
             return Ok(false);
         }
         s = child.wait() => s?,
     };
     let stderr = stderr_task.await.unwrap_or_default();
     if !status.success() {
-        let _ = tokio::fs::remove_file(&part).await;
+        let _ = tokio::fs::remove_file(part).await;
         let why = stderr.lines().last().unwrap_or("").trim().to_string();
         if why.is_empty() {
             bail!("FFmpeg could not download and join the picture and sound");
         }
         bail!("FFmpeg could not download and join the picture and sound: {why}");
     }
-    tokio::fs::rename(&part, dest)
+    tokio::fs::rename(part, dest)
         .await
         .context("could not save the joined video")?;
     on_event(MediaEvent::File(dest.to_path_buf()));
     Ok(true)
 }
 
+/// yt-dlp's working files (`.part`, `.ytdl`, the picture and sound before they are joined) go to this
+/// hidden folder in the download folder: out of sight, and on the same drive, so the finished file is
+/// only renamed into place.
+pub const PARTS_DIR: &str = ".segirt-parts";
+
+pub fn parts_dir(dir: &Path) -> PathBuf {
+    dir.join(PARTS_DIR)
+}
+
+fn prepare_parts_dir(dir: &Path) -> Option<PathBuf> {
+    let parts = parts_dir(dir);
+    std::fs::create_dir_all(&parts).ok()?;
+    hide_path(&parts);
+    Some(parts)
+}
+
+/// Removes the working folder (and empty folders in it) once nothing is left inside.
+pub fn tidy_parts_dir(dir: &Path) {
+    fn remove_empty(path: &Path) -> bool {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return false;
+        };
+        let mut empty = true;
+        for e in entries.flatten() {
+            let p = e.path();
+            if !(p.is_dir() && remove_empty(&p)) {
+                empty = false;
+            }
+        }
+        empty && std::fs::remove_dir(path).is_ok()
+    }
+    remove_empty(&parts_dir(dir));
+}
+
+/// The download folder whose working folder holds this piece, if it is in one.
+pub fn parts_home(piece: &Path) -> Option<PathBuf> {
+    piece
+        .ancestors()
+        .find(|a| a.file_name().is_some_and(|n| n == PARTS_DIR))
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+}
+
+#[cfg(windows)]
+fn hide_path(path: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_HIDDEN, INVALID_FILE_ATTRIBUTES,
+    };
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `wide` is a NUL-terminated UTF-16 path that outlives both calls.
+    unsafe {
+        let attrs = GetFileAttributesW(wide.as_ptr());
+        if attrs != INVALID_FILE_ATTRIBUTES && attrs & FILE_ATTRIBUTE_HIDDEN == 0 {
+            SetFileAttributesW(wide.as_ptr(), attrs | FILE_ATTRIBUTE_HIDDEN);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn hide_path(_: &Path) {}
+
 pub async fn run(
+    job: MediaJob,
+    cancel: CancellationToken,
+    on_event: impl FnMut(MediaEvent),
+) -> Result<bool> {
+    let dir = job.dir.clone();
+    let result = run_ytdlp(job, cancel, on_event).await;
+    tidy_parts_dir(&dir);
+    result
+}
+
+async fn run_ytdlp(
     job: MediaJob,
     cancel: CancellationToken,
     mut on_event: impl FnMut(MediaEvent),
@@ -2560,6 +2658,11 @@ pub async fn run(
         .arg("-P")
         .arg(&job.dir)
         .args(["-o", template.as_str()]);
+    if let Some(parts) = prepare_parts_dir(&job.dir) {
+        let mut temp = std::ffi::OsString::from("temp:");
+        temp.push(&parts);
+        cmd.arg("-P").arg(temp);
+    }
     cmd.arg(if job.playlist {
         "--yes-playlist"
     } else {
@@ -3691,6 +3794,32 @@ mod tests {
         assert!(!needs_sign_in(
             "ERROR: [youtube] x: The page needs to be reloaded."
         ));
+    }
+
+    #[test]
+    fn working_files_go_to_a_hidden_folder_that_is_tidied_when_empty() {
+        let dir = std::env::temp_dir().join(format!("segirt-parts-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let parts = prepare_parts_dir(&dir).unwrap();
+        assert_eq!(parts, dir.join(PARTS_DIR));
+        let piece = parts.join("Playlist").join("01 - a.f137.mp4.part");
+        std::fs::create_dir_all(piece.parent().unwrap()).unwrap();
+        std::fs::write(&piece, b"x").unwrap();
+        assert_eq!(parts_home(&piece).as_deref(), Some(dir.as_path()));
+        assert_eq!(parts_home(&dir.join("done.mp4")), None);
+        tidy_parts_dir(&dir);
+        assert!(piece.exists(), "a folder with pieces in it stays");
+        std::fs::remove_file(&piece).unwrap();
+        tidy_parts_dir(&dir);
+        assert!(!parts.exists(), "an empty working folder is removed");
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            let again = prepare_parts_dir(&dir).unwrap();
+            let attrs = std::fs::metadata(&again).unwrap().file_attributes();
+            assert_ne!(attrs & 0x2, 0, "the working folder is hidden");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

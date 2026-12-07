@@ -1994,7 +1994,12 @@ impl Manager {
                 cookies_file,
                 thumbnail: req.thumbnail.clone(),
                 files: Vec::new(),
-                filename: req.filename.clone().filter(|f| !f.trim().is_empty()),
+                // a bare stream (an .m3u8 caught on a page) has no title of its own: it is named after the page
+                filename: req
+                    .filename
+                    .clone()
+                    .filter(|f| !f.trim().is_empty())
+                    .or_else(|| req.stream.then(|| rec.name.clone()).filter(|n| !n.trim().is_empty())),
                 partials: Vec::new(),
                 audio_url: req.audio_url.clone().filter(|a| a.starts_with("https://")),
                 container: req
@@ -2465,7 +2470,11 @@ impl Manager {
         for p in partials.iter().filter(|p| !files.contains(p)) {
             targets.extend(media_leftovers(Path::new(p)));
         }
+        let homes: Vec<PathBuf> = targets.iter().filter_map(|t| media::parts_home(t)).collect();
         let left = delete_paths(targets).await;
+        for home in homes {
+            media::tidy_parts_dir(&home);
+        }
         if !left.is_empty() {
             tracing::warn!("could not discard {} broken media piece(s)", left.len());
         }
@@ -3162,7 +3171,7 @@ impl Manager {
                             e.live.eta = None;
                         }
                         MediaEvent::Title(t) => {
-                            if !media.playlist && !t.is_empty() {
+                            if !media.playlist && !media.stream && !t.is_empty() {
                                 e.rec.name = t;
                             }
                         }
@@ -3998,6 +4007,14 @@ impl Manager {
     }
 
     async fn erase(&self, targets: Vec<PathBuf>, shred: Option<u32>) {
+        let homes: Vec<PathBuf> = targets.iter().filter_map(|t| media::parts_home(t)).collect();
+        self.erase_paths(targets, shred).await;
+        for home in homes {
+            media::tidy_parts_dir(&home);
+        }
+    }
+
+    async fn erase_paths(&self, targets: Vec<PathBuf>, shred: Option<u32>) {
         let Some(passes) = shred else {
             let failed = delete_paths(targets).await;
             self.report_undeleted(&failed);
