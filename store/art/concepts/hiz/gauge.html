@@ -1,0 +1,53 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;font:12px 'Segoe UI';background:#1f1f1f;color:#ddd}.row{display:flex;align-items:center;gap:22px;padding:10px 16px;border-bottom:1px solid #333}.light{background:#f3f3f3;color:#222}.name{width:40px}
+</style></head><body><div id="o"></div><script src="mark.js"></script><script>
+const W = '#FFFFFF', T = '#2DD4BF', D = '#18181B', INK = '#0F1514';
+const rad = (a) => (a * Math.PI) / 180;
+const pt = (cx, cy, r, a) => [cx + r * Math.cos(rad(a)), cy - r * Math.sin(rad(a))];
+// arc from angle a0 down to a1 (clockwise on screen when a0 > a1)
+function arc(cx, cy, r, a0, a1) {
+  const [x0, y0] = pt(cx, cy, r, a0), [x1, y1] = pt(cx, cy, r, a1);
+  const large = Math.abs(a0 - a1) > 180 ? 1 : 0;
+  return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${large} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+}
+// segmented gauge: n segments from a0 to a1, widths growing, colours per segment
+function gauge(cx, cy, r, a0, a1, n, w0, w1, colors, gap = 7) {
+  const step = (a0 - a1) / n;
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const s0 = a0 - i * step - (i ? gap / 2 : 0), s1 = a0 - (i + 1) * step + (i < n - 1 ? gap / 2 : 0);
+    const w = w0 + ((w1 - w0) * i) / (n - 1);
+    s += `<path d="${arc(cx, cy, r - w / 2, s0, s1)}" fill="none" stroke="${colors(i, n)}" stroke-width="${w}"/>`;
+  }
+  return s;
+}
+function needle(cx, cy, len, a, base, color) {
+  const [tx, ty] = pt(cx, cy, len, a), [lx, ly] = pt(cx, cy, base, a + 90), [rx, ry] = pt(cx, cy, base, a - 90);
+  return `<path d="M${lx.toFixed(1)} ${ly.toFixed(1)}L${tx.toFixed(1)} ${ty.toFixed(1)}L${rx.toFixed(1)} ${ry.toFixed(1)}Z" fill="${color}" stroke="${color}" stroke-width="18" stroke-linejoin="round"/>`;
+}
+const plate = (f = D) => `<rect x="48" y="48" width="928" height="928" rx="232" fill="${f}"/>`;
+const ramp = (i, n) => (i >= n - 2 ? T : W);
+const H = 358.4;
+const markAt = (w, cx, cy, fill) => { const s = w / 1000; return `<path transform="translate(${cx - w / 2} ${cy - (H * s) / 2}) scale(${s})" fill="${fill}" d="${MARK}"/>`; };
+const V = {
+  // 1. Gauge only: segments grow toward the right (more speed), last two teal, needle at high speed
+  G1: plate() + gauge(512, 620, 380, 200, -20, 6, 56, 120, ramp) + needle(512, 620, 330, 30, 46, W) + `<circle cx="512" cy="620" r="70" fill="${W}"/><circle cx="512" cy="620" r="26" fill="${D}"/>`,
+  // 2. Gauge on top, the drawn mark in place of the word
+  G2: plate() + gauge(512, 560, 330, 200, -20, 6, 44, 96, ramp) + needle(512, 560, 280, 34, 38, W) + `<circle cx="512" cy="560" r="54" fill="${W}"/>` + markAt(640, 512, 760, T),
+  // 3. Teal tile, dark gauge (like the chosen icon colours)
+  G3: plate(T) + gauge(512, 620, 380, 200, -20, 6, 56, 120, () => INK) + needle(512, 620, 330, 30, 46, INK) + `<circle cx="512" cy="620" r="70" fill="${INK}"/><circle cx="512" cy="620" r="26" fill="${T}"/>`,
+  // 4. Gauge arc whose needle is a speed streak, with speed lines trailing left
+  G4: plate() + gauge(560, 600, 340, 180, 0, 5, 50, 100, ramp) + needle(560, 600, 300, 38, 40, W) + `<circle cx="560" cy="600" r="58" fill="${W}"/>` +
+      `<path d="M140 520H300M190 640H330M140 760H360" stroke="${T}" stroke-width="52" stroke-linecap="round"/>`,
+  // 5. Stopwatch with speed lines (no text)
+  G5: plate() + `<circle cx="590" cy="560" r="250" fill="none" stroke="${W}" stroke-width="80"/><path d="M590 230V286M540 230H640" stroke="${W}" stroke-width="64" stroke-linecap="round"/>` +
+      needle(590, 560, 190, 50, 30, T) + `<circle cx="590" cy="560" r="40" fill="${T}"/>` +
+      `<path d="M150 470H270M110 590H250M170 710H290" stroke="${T}" stroke-width="56" stroke-linecap="round"/>`,
+};
+let h = '';
+for (const bg of ['dark', 'light']) for (const [k, v] of Object.entries(V)) {
+  const u = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${v}</svg>`);
+  h += `<div class="row ${bg}"><div class="name">${k}</div>${[256, 64, 32, 24, 16].map((s) => `<img src="${u}" width="${s}" height="${s}">`).join('')}</div>`;
+}
+document.getElementById('o').innerHTML = h;
+</script></body></html>

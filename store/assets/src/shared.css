@@ -1,5 +1,5 @@
 /* Shared look for the store compositions. Colours come from branding/segirt-mark.svg. */
-:root { --ink:#18181b; --teal:#2dd4bf; --paper:#f4f4f5; --line:#3f3f46; }
+:root { --ink:#18181b; --teal:#f97316; --paper:#f4f4f5; --line:#3f3f46; }
 * { box-sizing:border-box; margin:0; }
 html, body { width:100%; height:100%; overflow:hidden; font-family:"Segoe UI", system-ui, sans-serif; }
 .stage { position:relative; width:100%; height:100%; background:linear-gradient(135deg,#0f1f24,#18181b 60%); color:#e4e4e7; }

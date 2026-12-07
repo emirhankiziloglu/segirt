@@ -530,7 +530,8 @@ impl Settings {
             "teal" => "#14b8a6",
             "gray" => "#808080",
             "custom" => return self.accent_custom.clone(),
-            _ => "#2f8cf0",
+            // the Segirt brand orange
+            _ => "#F97316",
         };
         preset.into()
     }

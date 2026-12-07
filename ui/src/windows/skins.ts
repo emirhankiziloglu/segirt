@@ -106,8 +106,8 @@ export const SKINS: Record<SkinId, Skin> = {
     radius: { window: 14, button: 10, field: 10 },
     buttonCase: 'none',
     buttonWeight: 600,
-    light: { bg: '#FFFFFF', header: '#F4F4F5', muted: '#F4F4F5', text: '#18181B', text2: '#52525B', line: '#E4E4E7', primary: '#18181B', onPrimary: '#FAFAFA', progress: '#0F766E' },
-    dark: { bg: '#1C1C1F', header: '#141416', muted: '#26262A', text: '#FAFAFA', text2: '#A1A1AA', line: '#2E2E33', primary: '#FAFAFA', onPrimary: '#18181B', progress: '#2DD4BF' }
+    light: { bg: '#FFFFFF', header: '#F4F4F5', muted: '#F4F4F5', text: '#18181B', text2: '#52525B', line: '#E4E4E7', primary: '#18181B', onPrimary: '#FAFAFA', progress: '#C2410C' },
+    dark: { bg: '#1C1C1F', header: '#141416', muted: '#26262A', text: '#FAFAFA', text2: '#A1A1AA', line: '#2E2E33', primary: '#FAFAFA', onPrimary: '#18181B', progress: '#F97316' }
   }
 };
 

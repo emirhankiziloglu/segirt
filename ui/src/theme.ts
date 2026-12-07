@@ -40,8 +40,8 @@ export const shadow = {
   dialog: '0 24px 48px -12px rgb(16 24 40 / .22)'
 };
 
-export const BRAND_LIGHT = '#0F766E';
-const BRAND_DARK = '#2DD4BF';
+export const BRAND_LIGHT = '#C2410C';
+const BRAND_DARK = '#F97316';
 
 export const theme = createTheme({
   cssVariables: { colorSchemeSelector: 'class' },
@@ -49,7 +49,7 @@ export const theme = createTheme({
     light: {
       palette: {
         primary: { main: '#18181B', contrastText: '#FFFFFF' },
-        brand: { main: BRAND_LIGHT, light: '#CCFBF1', dark: '#115E59', contrastText: '#FFFFFF' },
+        brand: { main: BRAND_LIGHT, light: '#FFEDD5', dark: '#9A3412', contrastText: '#FFFFFF' },
         background: { default: '#F4F4F5', paper: '#FFFFFF', frame: '#FAFAFA', muted: '#F7F7F8' },
         text: { primary: '#18181B', secondary: '#5F5F69' },
         divider: '#E4E4E7',
@@ -70,7 +70,7 @@ export const theme = createTheme({
     dark: {
       palette: {
         primary: { main: '#FAFAFA', contrastText: '#18181B' },
-        brand: { main: BRAND_DARK, light: '#134E4A', dark: '#5EEAD4', contrastText: '#0C0C0E' },
+        brand: { main: BRAND_DARK, light: '#431407', dark: '#FDBA74', contrastText: '#0C0C0E' },
         background: { default: '#121215', paper: '#18181C', frame: '#0C0C0E', muted: '#1F1F24' },
         text: { primary: '#FAFAFA', secondary: '#A1A1AA' },
         divider: '#2A2A30',
