@@ -205,9 +205,6 @@ pub struct Snapshot {
     pub peers: u32,
 }
 
-pub trait ReadSeek: tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin + Send {}
-impl<T: tokio::io::AsyncRead + tokio::io::AsyncSeek + Unpin + Send> ReadSeek for T {}
-
 pub struct CreatedTorrent {
     pub bytes: Bytes,
     pub info_hash: String,
@@ -644,13 +641,6 @@ impl TorrentEngine {
             bail!("select at least one file");
         }
         self.session.update_only_files(&h, &set).await
-    }
-
-    pub async fn stream(&self, hash: &str, file: usize) -> Result<(Box<dyn ReadSeek>, u64)> {
-        let id = TorrentIdOrHash::parse(hash)?;
-        let stream = self.api.api_stream(id, file).await?;
-        let len = stream.len();
-        Ok((Box::new(stream), len))
     }
 
     pub fn apply_limits(&self, download_kbps: u64, upload_kbps: u64) {

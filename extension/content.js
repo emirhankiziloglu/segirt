@@ -2,45 +2,6 @@
   if (window.top !== window || window.__segirtLoaded) return;
   window.__segirtLoaded = true;
 
-  const TRACKER_ORIGINS = ['https://rutracker.org', 'https://nnmclub.to'];
-  if (TRACKER_ORIGINS.includes(location.origin)) {
-    const toBase64 = (buf) => {
-      const bytes = new Uint8Array(buf);
-      let s = '';
-      for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-      return btoa(s);
-    };
-    chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-      if (msg?.type !== 'segirt-fetch' || sender.id !== chrome.runtime.id) return;
-      let target;
-      try {
-        target = new URL(msg.url);
-      } catch {
-        respond({ error: 'not_allowed' });
-        return;
-      }
-      if (target.origin !== location.origin) {
-        respond({ error: 'not_allowed' });
-        return;
-      }
-      fetch(target.href, { credentials: 'include', redirect: 'follow' })
-        .then(async (res) => {
-          const buf = await res.arrayBuffer();
-          if (buf.byteLength > 12 * 1024 * 1024) return respond({ error: 'the answer from the site is too large' });
-          respond({
-            status: res.status,
-            finalUrl: res.url,
-            contentType: res.headers.get('content-type'),
-            cfMitigated: res.headers.get('cf-mitigated'),
-            retryAfter: res.headers.get('retry-after'),
-            body: toBase64(buf)
-          });
-        })
-        .catch(() => respond({ error: 'network error' }));
-      return true;
-    });
-  }
-
   const host = location.hostname.replace(/^www\./, '').replace(/^m\./, '');
   const on = (...domains) => domains.some((d) => host === d || host.endsWith('.' + d));
 

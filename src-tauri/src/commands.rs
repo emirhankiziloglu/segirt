@@ -628,54 +628,6 @@ pub async fn create_torrent(
 }
 
 #[tauri::command]
-pub fn torrent_stream_url(mgr: Mgr<'_>, id: String, file: usize) -> R<String> {
-    let bridge = mgr.bridge.lock().clone();
-    if !bridge.running {
-        return Err("turn on the browser bridge (Settings → Browser Integration) to play files while they download".into());
-    }
-    let hash = mgr.torrent_hash(&id).map_err(anyhow_err)?;
-    Ok(format!(
-        "http://127.0.0.1:{}/stream/{}/{hash}/{file}",
-        bridge.port,
-        mgr.stream_token()
-    ))
-}
-
-#[tauri::command]
-pub fn playback_start(
-    mgr: Mgr<'_>,
-    request: crate::manager::playback::PlaybackRequest,
-) -> R<crate::manager::playback::PlaybackView> {
-    mgr.inner()
-        .clone()
-        .playback_start(request)
-        .map_err(anyhow_err)
-}
-
-#[tauri::command]
-pub fn playback_status(mgr: Mgr<'_>, id: String) -> Option<crate::manager::playback::PlaybackView> {
-    mgr.playback_status(&id)
-}
-
-#[tauri::command]
-pub fn playback_cancel(mgr: Mgr<'_>, id: String) {
-    mgr.playback_cancel(&id);
-}
-
-#[tauri::command]
-pub fn playback_open(mgr: Mgr<'_>, id: String) -> R<()> {
-    mgr.open_playlist(&id).map_err(anyhow_err)
-}
-
-#[tauri::command]
-pub fn playback_reveal(app: AppHandle, mgr: Mgr<'_>, id: String) -> R<()> {
-    let path = mgr
-        .playback_playlist(&id)
-        .ok_or_else(|| "the playlist has not been created yet".to_string())?;
-    app.opener().reveal_item_in_dir(path).map_err(err)
-}
-
-#[tauri::command]
 pub fn rss_feeds(mgr: Mgr<'_>) -> Vec<crate::manager::FeedView> {
     mgr.rss_views()
 }
@@ -731,50 +683,6 @@ pub async fn rss_download(mgr: Mgr<'_>, feed: String, item: String) -> R<String>
 #[tauri::command]
 pub fn rss_mark(mgr: Mgr<'_>, feed: String, item: String) -> R<()> {
     mgr.rss_mark(&feed, &item).map_err(anyhow_err)
-}
-
-#[tauri::command]
-pub fn search_sites(mgr: Mgr<'_>) -> Vec<crate::search::SiteView> {
-    crate::search::sites(&mgr.settings())
-}
-
-#[tauri::command]
-pub async fn torrent_search(
-    mgr: Mgr<'_>,
-    query: String,
-    sites: Option<Vec<String>>,
-) -> R<crate::search::SearchOutcome> {
-    Ok(mgr
-        .inner()
-        .clone()
-        .search_all(&query, &sites.unwrap_or_default())
-        .await)
-}
-
-#[tauri::command]
-pub fn tracker_access(mgr: Mgr<'_>) -> Vec<crate::providers::AccessView> {
-    mgr.tracker_access_views()
-}
-
-#[tauri::command]
-pub async fn tracker_check(mgr: Mgr<'_>, site: String) -> R<crate::providers::AccessView> {
-    mgr.tracker_check(&site).await.map_err(anyhow_err)
-}
-
-#[tauri::command]
-pub async fn tracker_torrent(mgr: Mgr<'_>, site: String, url: String) -> R<String> {
-    mgr.tracker_torrent(&site, &url)
-        .await
-        .map(|p| p.to_string_lossy().into_owned())
-        .map_err(anyhow_err)
-}
-
-#[tauri::command]
-pub fn tracker_open(app: AppHandle, site: String) -> R<()> {
-    let p = crate::providers::get(&site).ok_or_else(|| "unknown site".to_string())?;
-    app.opener()
-        .open_url(crate::providers::check_url(&p), None::<&str>)
-        .map_err(err)
 }
 
 #[tauri::command]

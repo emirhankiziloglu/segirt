@@ -3,7 +3,6 @@ pub mod bench;
 mod appearance;
 mod askwin;
 mod bridge;
-mod browserjobs;
 mod browsers;
 mod captcha;
 mod clicknload;
@@ -24,12 +23,10 @@ mod net;
 mod notice;
 mod portable;
 mod protection;
-mod providers;
 mod remote;
 mod remote_archive;
 mod resolver;
 mod rss;
-mod search;
 mod secret;
 mod security;
 mod settings;
@@ -340,22 +337,10 @@ pub fn run() {
             commands::notice_show_download,
             commands::torrent_export,
             commands::create_torrent,
-            commands::torrent_stream_url,
             commands::rss_feeds,
             commands::rss_refresh,
             commands::rss_download,
             commands::rss_mark,
-            commands::playback_start,
-            commands::playback_status,
-            commands::playback_cancel,
-            commands::playback_open,
-            commands::playback_reveal,
-            commands::tracker_access,
-            commands::tracker_check,
-            commands::tracker_torrent,
-            commands::tracker_open,
-            commands::search_sites,
-            commands::torrent_search,
             commands::quit_app,
         ])
         .build(tauri::generate_context!())

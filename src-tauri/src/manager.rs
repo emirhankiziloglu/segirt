@@ -72,8 +72,7 @@ fn queue_key(rec: &DownloadRecord) -> (std::cmp::Reverse<i8>, i64) {
 
 pub mod automation;
 mod inside;
-pub mod playback;
-mod tracker;
+pub mod torrentfetch;
 pub use automation::FeedView;
 
 pub const EVT_DOWNLOADS: &str = "downloads://changed";
@@ -225,9 +224,6 @@ pub struct Manager {
     pub uninstall_requests: Mutex<std::collections::HashSet<String>>,
     pub pair_asked: Mutex<std::collections::HashSet<String>>,
     torrent_stalled: Mutex<std::collections::HashMap<String, Instant>>,
-    playback: Mutex<playback::PlaybackState>,
-    pub broker: crate::browserjobs::Broker,
-    tracker_access: Mutex<std::collections::HashMap<String, crate::providers::AccessView>>,
     pub filter_status: Mutex<FilterStatus>,
     pub bridge: Mutex<BridgeStatus>,
     pub bridge_cancel: Mutex<CancellationToken>,
@@ -583,9 +579,6 @@ impl Manager {
             uninstall_requests: Mutex::new(std::collections::HashSet::new()),
             pair_asked: Mutex::new(std::collections::HashSet::new()),
             torrent_stalled: Mutex::new(std::collections::HashMap::new()),
-            playback: Mutex::new(playback::PlaybackState::default()),
-            broker: crate::browserjobs::Broker::default(),
-            tracker_access: Mutex::new(std::collections::HashMap::new()),
             filter_status: Mutex::new(FilterStatus::default()),
             bridge: Mutex::new(BridgeStatus::default()),
             bridge_cancel: Mutex::new(CancellationToken::new()),
@@ -1730,7 +1723,7 @@ impl Manager {
             && !req.cookies.is_empty()
             && (url.starts_with("http://") || url.starts_with("https://"))
         {
-            let bytes = playback::fetch_torrent_bytes(
+            let bytes = torrentfetch::fetch_torrent_bytes(
                 &self.api_client,
                 &url,
                 &req.cookies,

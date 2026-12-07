@@ -53,5 +53,3 @@ export function PageCard({ children }: { children: ReactNode }) {
     </Box>
   );
 }
-
-export const hueOf = (s: string) => [...s].reduce((a, c) => a * 7 + c.charCodeAt(0), 0) % 360;

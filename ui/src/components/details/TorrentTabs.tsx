@@ -13,10 +13,9 @@ import {
   TableHead,
   TableRow,
   TextField,
-  Tooltip,
   Typography
 } from '@mui/material';
-import { Copy, FolderOpen, Link2, Play, Shield } from 'lucide-react';
+import { Copy, FolderOpen, Shield } from 'lucide-react';
 import { save as saveDialog } from '@tauri-apps/plugin-dialog';
 import type { Download, TorrentDetails } from '../../types';
 import { api, errorText } from '../../lib/api';
@@ -27,7 +26,7 @@ import { Field } from '../common';
 import { Flex } from '../Flex';
 import { MiniChart } from './MiniChart';
 import { NotesPanel } from './NotesPanel';
-import { PLAYABLE, copyText, decodeBits, eventLog, speedHistory, watchTorrent } from './lib';
+import { copyText, decodeBits, eventLog, speedHistory } from './lib';
 
 export const TORRENT_TABS: [string, string][] = [
   ['speed', 'Speed'],
@@ -175,11 +174,6 @@ export function TorrentTabContent({ d, tab }: { d: Download; tab: string }) {
   const history = speedHistory(d.id);
   const ratio = details && details.progress > 0 ? (details.uploaded / details.progress).toFixed(3) : '0.000';
 
-  const streamLink = async (index: number) => {
-    const url = await run(() => api.torrentStreamUrl(d.id, index));
-    if (url) copyText(url, t('Stream link copied'));
-  };
-
   if (loadError && !details && tab !== 'log' && tab !== 'options' && tab !== 'privacy' && tab !== 'notes') {
     return (
       <Typography variant="body2" color="text.secondary">
@@ -243,7 +237,6 @@ export function TorrentTabContent({ d, tab }: { d: Download; tab: string }) {
                 <TableCell>{t('Name')}</TableCell>
                 <TableCell sx={{ width: 84 }}>{t('Size')}</TableCell>
                 <TableCell sx={{ width: 130 }}>{t('Progress')}</TableCell>
-                <TableCell sx={{ width: 84 }} />
               </TableRow>
             </TableHead>
             <TableBody>
@@ -261,22 +254,6 @@ export function TorrentTabContent({ d, tab }: { d: Download; tab: string }) {
                     <Typography variant="caption" color="text.secondary" className="tabular-nums">
                       {percentText(percent(f.progress, f.length))}
                     </Typography>
-                  </TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: 'nowrap', px: 1 }}>
-                    {PLAYABLE.test(f.name) && selected.has(f.index) && (
-                      <>
-                        <Tooltip title={t('Play while downloading (streams the file in order)')}>
-                          <IconButton size="small" aria-label={t('Play')} onClick={() => watchTorrent({ downloadId: d.id, file: f.index, mode: 'system', title: d.name })}>
-                            <Play size={15} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title={t('Copy stream link')}>
-                          <IconButton size="small" aria-label={t('Copy stream link')} onClick={() => streamLink(f.index)}>
-                            <Link2 size={15} />
-                          </IconButton>
-                        </Tooltip>
-                      </>
-                    )}
                   </TableCell>
                 </TableRow>
               ))}

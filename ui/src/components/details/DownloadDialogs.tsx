@@ -17,7 +17,7 @@ import {
   TextField,
   Typography
 } from '@mui/material';
-import { Archive, FolderOpen, Globe, Play } from 'lucide-react';
+import { Archive, Globe } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { t, tc } from '../../lib/i18n';
 import { bytes, hostOf } from '../../lib/format';
@@ -26,12 +26,10 @@ import { Field, StatusBadge } from '../common';
 import { Flex } from '../Flex';
 import {
   PROGRAM_FILE_FULL,
-  choosePlaybackFile,
   dialogs,
   isDisguised,
   selection,
-  signatureView,
-  stopWatching
+  signatureView
 } from './lib';
 
 /* ---------- remove one or many downloads ---------- */
@@ -385,83 +383,7 @@ function VirusTotalDialog() {
   );
 }
 
-/* ---------- play while downloading ---------- */
-
-function PlaybackDialog() {
-  const p = dialogs.use((s) => s.playback);
-  useEffect(() => {
-    if (!p) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stopWatching();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [!!p]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!p) return null;
-  const busy = p.state === 'resolving' || p.state === 'adding';
-  const step =
-    p.state === 'resolving'
-      ? t('Getting the torrent’s file list…')
-      : p.state === 'adding'
-        ? t('Preparing the file for playback…')
-        : p.state === 'choose'
-          ? t('This torrent has several videos. Choose one:')
-          : p.state === 'ready'
-            ? p.opened
-              ? t('Opened in your media player.')
-              : t('No app is set to open .m3u playlists. Show the playlist and open it with your player, for example VLC.')
-            : p.state === 'cancelled'
-              ? t('Cancelled.')
-              : (p.error ?? '');
-  const act = (fn: () => Promise<unknown>) => run(fn);
-  return (
-    <Dialog open onClose={() => stopWatching()} maxWidth="xs" fullWidth aria-labelledby="play-title">
-      <DialogTitle id="play-title">
-        {t('Watch in system player')}
-        <Typography variant="body2" color="text.secondary" noWrap title={p.title} component="div">
-          {p.title || t('Torrent')}
-        </Typography>
-      </DialogTitle>
-      <DialogContent>
-        {busy && <LinearProgress sx={{ mb: 2 }} />}
-        <Typography variant="body2" color={p.state === 'failed' ? 'error' : 'text.primary'} sx={{ overflowWrap: 'anywhere' }}>
-          {step}
-        </Typography>
-        {p.state === 'choose' && (
-          <List dense disablePadding sx={(th) => ({ mt: 2, border: `1px solid ${th.vars.palette.line.main}`, borderRadius: '10px', maxHeight: 260, overflowY: 'auto' })}>
-            {p.files.map((f) => (
-              <ListItemButton key={f.index} onClick={() => choosePlaybackFile(f.index)}>
-                <ListItemText primary={f.name} secondary={bytes(f.size)} slotProps={{ primary: { noWrap: true, title: f.name } }} />
-              </ListItemButton>
-            ))}
-          </List>
-        )}
-        {(p.state === 'ready' || busy) && (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 2 }}>
-            {t('The file downloads while it plays, so keep Segirt running. Your player decodes the video itself; if it cannot play the format, try another player.')}{' '}
-            {p.reused && t('This torrent was already in your downloads, so that download is used.')}
-          </Typography>
-        )}
-      </DialogContent>
-      <DialogActions>
-        {p.state === 'ready' ? (
-          <>
-            <Button startIcon={<FolderOpen size={16} />} onClick={() => act(() => api.playbackReveal(p.id))}>
-              {t('Show playlist')}
-            </Button>
-            <Button variant="contained" startIcon={<Play size={16} />} onClick={() => act(() => api.playbackOpen(p.id))}>
-              {t('Open again')}
-            </Button>
-          </>
-        ) : busy || p.state === 'choose' ? (
-          <Button onClick={() => stopWatching()}>{t('Cancel')}</Button>
-        ) : (
-          <Button onClick={() => stopWatching()}>{t('Close')}</Button>
-        )}
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-/** Mount once in App. Hosts every dialog that acts on downloads: remove, open confirmation, login, archive password, VirusTotal and playback. */
+/** Mount once in App. Hosts every dialog that acts on downloads: remove, open confirmation, login, archive password and VirusTotal. */
 export function DownloadDialogs() {
   return (
     <>
@@ -470,7 +392,6 @@ export function DownloadDialogs() {
       <LoginDialog />
       <PasswordDialog />
       <VirusTotalDialog />
-      <PlaybackDialog />
     </>
   );
 }

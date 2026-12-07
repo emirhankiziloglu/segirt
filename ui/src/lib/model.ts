@@ -83,4 +83,4 @@ export function priorityLabel(p: number): string {
 export const PROGRAM_FILE = /\.(exe|msi|msix|bat|cmd|ps1|vbs|scr|com|jar|appx|appimage|apk)$/i;
 
 /** Top-level screens of the main window. */
-export type Page = 'downloads' | 'grabber' | 'rss' | 'search' | 'stats' | 'history' | 'settings';
+export type Page = 'downloads' | 'grabber' | 'rss' | 'stats' | 'history' | 'settings';

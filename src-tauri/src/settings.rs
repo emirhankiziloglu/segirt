@@ -223,9 +223,6 @@ pub struct Settings {
     pub rss_interval: u32,
     pub rss_feeds: Vec<RssFeed>,
     pub rss_rules: Vec<RssRule>,
-    pub search_sites: Vec<SearchSite>,
-    pub search_disabled: Vec<String>,
-    pub search_enabled: Vec<String>,
     pub on_complete_command: String,
     pub when_done: String,
     pub mark_downloads: bool,
@@ -474,9 +471,6 @@ impl Default for Settings {
             rss_interval: 30,
             rss_feeds: Vec::new(),
             rss_rules: Vec::new(),
-            search_sites: Vec::new(),
-            search_disabled: Vec::new(),
-            search_enabled: Vec::new(),
             on_complete_command: String::new(),
             when_done: "nothing".into(),
             mark_downloads: true,
@@ -926,28 +920,6 @@ impl Settings {
             }
         }
         self.rss_feeds.retain(|f| !f.url.trim().is_empty());
-        let mut seen_sites = std::collections::HashSet::new();
-        self.search_sites = std::mem::take(&mut self.search_sites)
-            .into_iter()
-            .filter_map(|mut s| {
-                s.url = s.url.trim().to_string();
-                s.name = s.name.trim().to_string();
-                if !crate::search::valid_template(&s.url) || !seen_sites.insert(s.url.clone()) {
-                    return None;
-                }
-                if s.name.is_empty() {
-                    s.name = url::Url::parse(&s.url.replace("{query}", "x"))
-                        .ok()
-                        .and_then(|u| u.host_str().map(str::to_string))
-                        .unwrap_or_else(|| s.url.clone());
-                }
-                Some(s)
-            })
-            .collect();
-        self.search_disabled.sort();
-        self.search_disabled.dedup();
-        self.search_enabled.sort();
-        self.search_enabled.dedup();
         self.sidebar_hidden
             .retain(|h| !h.is_empty() && h.len() <= 200 && h != "status:all");
         self.sidebar_hidden.sort();
@@ -973,14 +945,6 @@ impl Settings {
         self.extra_trackers.dedup();
         self
     }
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct SearchSite {
-    pub name: String,
-    pub url: String,
-    pub enabled: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]

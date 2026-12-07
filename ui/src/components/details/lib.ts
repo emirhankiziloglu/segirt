@@ -1,6 +1,6 @@
 import { useSelector } from '../../lib/useSelector';
 import { ask } from '@tauri-apps/plugin-dialog';
-import type { Download, PlaybackRequest, PlaybackView, Settings, VtResult } from '../../types';
+import type { Download, Settings, VtResult } from '../../types';
 import { api, errorText } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { CATEGORIES, statusOf } from '../../lib/model';
@@ -18,7 +18,6 @@ export const DISGUISED_NAME = new RegExp(
 );
 export const PROGRAM_FILE_FULL =
   /\.(exe|msi|msix|msixbundle|appx|appxbundle|bat|cmd|com|scr|pif|ps1|vbs|vbe|js|jse|wsf|hta|cpl|lnk|reg|jar|appimage|run|sh|deb|rpm|pkg|dmg|command)$/i;
-export const PLAYABLE = /\.(mp4|mkv|webm|avi|mov|m4v|wmv|flv|ts|mp3|flac|m4a|aac|ogg|opus|wav)$/i;
 
 export function tagHue(name: string) {
   let h = 0;
@@ -170,7 +169,6 @@ export interface DialogState {
   passwordFor: Download | null;
   vtResult: VtResult | null;
   vtBusy: string | null;
-  playback: PlaybackView | null;
   /** Tab the details drawer shows the next time it opens (for example "notes"). */
   drawerTab: string | null;
 }
@@ -182,7 +180,6 @@ export const dialogs = makeStore<DialogState>({
   passwordFor: null,
   vtResult: null,
   vtBusy: null,
-  playback: null,
   drawerTab: null
 });
 
@@ -241,48 +238,6 @@ export async function virusTotal(d: Download) {
   } finally {
     dialogs.set({ vtBusy: null });
   }
-}
-
-/* ---------- playback (torrent or media while it downloads) ---------- */
-
-let playbackRequest: PlaybackRequest | null = null;
-let playbackTimer: ReturnType<typeof setTimeout> | undefined;
-
-function pollPlayback() {
-  clearTimeout(playbackTimer);
-  const current = dialogs.get().playback;
-  if (!current || ['choose', 'ready', 'failed', 'cancelled'].includes(current.state)) return;
-  playbackTimer = setTimeout(async () => {
-    const next = await api.playbackStatus(current.id).catch(() => null);
-    if (!next || dialogs.get().playback?.id !== current.id) return;
-    dialogs.set({ playback: next });
-    pollPlayback();
-  }, 700);
-}
-
-export async function watchTorrent(request: PlaybackRequest) {
-  stopWatching(false);
-  playbackRequest = request;
-  try {
-    dialogs.set({ playback: await api.playbackStart(request) });
-    pollPlayback();
-  } catch (e) {
-    toast('error', errorText(e));
-  }
-}
-
-export async function choosePlaybackFile(file: number) {
-  if (!playbackRequest) return;
-  const old = dialogs.get().playback?.id;
-  if (old) api.playbackCancel(old).catch(() => {});
-  await watchTorrent({ ...playbackRequest, file });
-}
-
-export function stopWatching(cancel = true) {
-  clearTimeout(playbackTimer);
-  const current = dialogs.get().playback;
-  if (cancel && current && !['ready', 'failed', 'cancelled'].includes(current.state)) api.playbackCancel(current.id).catch(() => {});
-  if (cancel) dialogs.set({ playback: null });
 }
 
 /* ---------- per-download speed history and event log (kept by lib/store.ts) ---------- */

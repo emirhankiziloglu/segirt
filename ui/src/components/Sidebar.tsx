@@ -54,7 +54,6 @@ import {
   Puzzle,
   RefreshCw,
   Rss,
-  Search,
   Settings as SettingsIcon,
   Trash2,
   X
@@ -139,7 +138,7 @@ export function viewTitle(view: string): string {
 /* ------------------------------------------------------------------------------------------- */
 
 const BUILT_IN: Record<string, string> = { sources: 'Sources', queues: 'Queues', categories: 'Categories', tags: 'Tags', tools: 'Tools' };
-const TOOL_IDS = ['grabber', 'search', 'rss', 'stats', 'history', 'create', 'extension'];
+const TOOL_IDS = ['grabber', 'rss', 'stats', 'history', 'create', 'extension'];
 
 const STATUSES: { id: string; hid: string; label: string; icon: LucideIcon }[] = [
   { id: 'all', hid: 'status:all', label: 'All downloads', icon: Layers },
@@ -413,10 +412,8 @@ export function Sidebar({
       map[id] = { id, label: t(label), short: t(short), icon, on: p ? page === p : false, go: action ?? (() => goTo(p && page === p ? 'downloads' : p!)), tool: true, ...extra };
     };
     toolRow('grabber', 'Link grabber', 'Links', Link2, 'grabber');
-    toolRow('search', 'Torrent search', 'Search', Search, 'search');
     toolRow('rss', 'RSS', 'RSS', Rss, 'rss');
     if (settings?.rssEnabled === false) delete map.rss;
-    if (settings?.torrentEnabled === false) delete map.search;
     if (settings?.showStats !== false) toolRow('stats', 'Statistics', 'Stats', BarChart3, 'stats');
     if (settings?.showHistory !== false && settings?.historyEnabled !== false) toolRow('history', 'History', 'History', History, 'history');
     if (onCreateTorrent) toolRow('create', 'Create torrent', 'Create', Magnet, null, onCreateTorrent);
@@ -424,7 +421,7 @@ export function Sidebar({
     return map;
     // toggleGo/go close over onView; they are recreated each render and read only current props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [counts, customCategories, queues, onDownloads, view, page, settings?.rssEnabled, settings?.torrentEnabled, settings?.showStats, settings?.showHistory, settings?.historyEnabled, settings?.trustedExtensions, onCreateTorrent, onView]);
+  }, [counts, customCategories, queues, onDownloads, view, page, settings?.rssEnabled, settings?.showStats, settings?.showHistory, settings?.historyEnabled, settings?.trustedExtensions, onCreateTorrent, onView]);
 
   /* ---- layout ---- */
   const allItems = useMemo(() => {

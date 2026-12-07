@@ -34,7 +34,6 @@ import { AddDialog, PendingHost } from './components/PendingHost';
 import { SettingsView } from './components/SettingsView';
 import { LinkGrabberPage } from './components/pages/LinkGrabber';
 import { RssPage } from './components/pages/Rss';
-import { SearchPage } from './components/pages/Search';
 import { StatsPage } from './components/pages/Stats';
 import { HistoryPage } from './components/pages/History';
 import { EmptyState } from './components/common';
@@ -230,7 +229,6 @@ export function App() {
             <ErrorBoundary resetKey={page}>
             {page === 'grabber' && <LinkGrabberPage />}
             {page === 'rss' && <RssPage />}
-            {page === 'search' && <SearchPage />}
             {page === 'stats' && <StatsPage />}
             {page === 'history' && <HistoryPage />}
             </ErrorBoundary>

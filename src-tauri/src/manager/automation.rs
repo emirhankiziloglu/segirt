@@ -43,7 +43,6 @@ pub struct AutoState {
     rss_last: Option<Instant>,
     rss_busy: bool,
     rss: Option<RssStore>,
-    pub stream_token: String,
 }
 
 impl Default for AutoState {
@@ -55,7 +54,6 @@ impl Default for AutoState {
             rss_last: None,
             rss_busy: false,
             rss: None,
-            stream_token: uuid::Uuid::new_v4().simple().to_string(),
         }
     }
 }
@@ -729,10 +727,6 @@ impl Manager {
                 let _ = this.pause(&id).await;
             }
         });
-    }
-
-    pub fn stream_token(&self) -> String {
-        self.auto.lock().stream_token.clone()
     }
 
     pub(super) fn reset_applied_limits(&self) {
@@ -1806,13 +1800,6 @@ impl Manager {
         Ok(())
     }
 
-    pub fn torrent_hash(&self, id: &str) -> Result<String> {
-        self.record(id)?
-            .torrent
-            .and_then(|t| t.info_hash)
-            .ok_or_else(|| anyhow!("metadata is still being fetched"))
-    }
-
     pub fn torrent_file_path(&self, id: &str) -> Result<PathBuf> {
         let rec = self.record(id)?;
         let hash = rec
@@ -1858,21 +1845,6 @@ impl Manager {
             .await?;
         }
         Ok(created.info_hash)
-    }
-
-    pub async fn open_stream(
-        self: &Arc<Self>,
-        hash: &str,
-        file: usize,
-    ) -> Result<(Box<dyn crate::torrent::ReadSeek>, u64, String)> {
-        let engine = self.torrent_engine().await?;
-        let name = engine
-            .files(hash)
-            .get(file)
-            .map(|f| f.name.clone())
-            .ok_or_else(|| anyhow!("file not found"))?;
-        let (stream, len) = engine.stream(hash, file).await?;
-        Ok((stream, len, name))
     }
 
     fn rss_path(&self) -> PathBuf {

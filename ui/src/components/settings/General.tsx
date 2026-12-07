@@ -457,10 +457,10 @@ function SidebarSection() {
       <Toggle k="showHistory" label={t('Show Download history')} help={t('Everything you downloaded, also after it was removed from the list.')} />
       <Toggle k="showTags" label={t('Show Tags')} help={t('Your tags as filters in the sidebar.')} />
       <Toggle k="sidebarContextMenu" label={t('Right-click menu in the sidebar')} help={t('On by default. Right-click an item, a group or a status to open, move, edit or remove it.')} />
-      <Row label={t('Search, RSS and Create torrent')} help={t('Show them as rows like the rest of the sidebar or as three tiles.')}>
+      <Row label={t('RSS and Create torrent')} help={t('Show them as rows like the rest of the sidebar or as tiles.')}>
         <Choice
           k="sidebarShortcuts"
-          label={t('Search, RSS and Create torrent')}
+          label={t('RSS and Create torrent')}
           options={[
             { value: 'list', label: t('Rows'), icon: <ListIcon size={15} /> },
             { value: 'tiles', label: t('Tiles'), icon: <LayoutGrid size={15} /> }

@@ -16,7 +16,7 @@ Multron'un Svelte arayüzü (`main:frontend/src`, yaklaşık 12.000 satır) Reac
 | Toplu ekleme, uzantı kurulum sihirbazı, eşleştirme, kopya uyarısı, CAPTCHA paneli, pencere içi bildirimler | `BatchModal`, `ExtensionSetup`, `Dialogs` | `components/PendingHost.tsx`, `components/add/*` |
 | Sorma, bildirim ve onay pencereleri | `AskApp`, `NoticeApp`, `ConfirmApp` | `ui/src/windows/*` |
 | Bağlantı yakalayıcı | `LinkGrabberView`, `grabber.svelte.ts` | `components/pages/LinkGrabber.tsx`, `pages/grabber/*` |
-| RSS ve podcast, torrent arama, özel izleyiciler | `RssView`, `SearchView` | `components/pages/Rss.tsx`, `Search.tsx` |
+| RSS ve podcast | `RssView` | `components/pages/Rss.tsx` |
 | İstatistik, geçmiş, hız grafiği | `StatsView`, `HistoryView`, `SpeedGraph` | `components/pages/*`, `components/SpeedGraph.tsx` |
 | Yan menü (düzen, gizleme, sağ tık menüsü, özel kategoriler, etiketler), üst çubuk, komut paleti (Ctrl+K) | `Sidebar` (672 satır), `Header`, `CommandPalette` | `components/Sidebar.tsx`, `Toolbar.tsx`, `CommandPalette.tsx` |
 | Görünüm motoru: vurgu rengi, arka plan resmi, köşeler, animasyon, Windows pencere malzemesi | `lib/theme.ts`, `wallpaper.ts` | `ui/src/appearance.ts`, `main.tsx` |
@@ -41,6 +41,17 @@ Sonuç:
 - **Boyut:** kurucu 12,2 MB'tan 11,5 MB'a, `segirt.exe` 44,2 MB'tan 42,5 MB'a indi.
 - **Davranış:** değişmedi. Eski `downloads.json` ve `settings.json` dosyaları sorunsuz açılıyor.
 - **Korunan yerel kontroller:** uzantısı değiştirilmiş program tespiti ve Windows antivirüs taraması.
+
+**Ürün kararıyla kaldırıldı (2026-12-07):**
+- **Rus özel torrent izleyicileri (rutracker, nnmclub, rutor):** uzantının bu sitelere kullanıcının çerezleriyle istek attığı "tarayıcı işleri" de birlikte kaldırıldı.
+- **Torrent arama sayfası:** Torrents-CSV ve İnternet Arşivi araması.
+- **Torrenti inerken izleme ve akış:** yerel `/play` ve `/stream` adresleri ile uzantıdaki izleme penceresi.
+
+Nedenler: Türk kullanıcıya hitap etmiyorlardı, korsanlık algısı yaratıyorlardı ve gereksiz bir saldırı yüzeyi açıyorlardı. Torrent indirme, herkese açık izleyici listeleri ve RSS duruyor.
+
+**Sadeleştirildi:**
+- **Click'n'Load:** varsayılan olarak kapalı. Kapalıyken 9666 portu artık hiç dinlenmiyor; önceden ayar kapalıyken de açıktı.
+- **Görünüm ayarları:** görsel karşılığı olmayan 13 efekt anahtarı kaldırıldı.
 
 ## Segirt'in Multron'dan farklı kararları
 

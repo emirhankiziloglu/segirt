@@ -183,7 +183,6 @@ export function CommandPalette({ onResetView, onCreateTorrent, onNewCategory, sh
         }
       },
       { id: 'grabber', label: t('Link grabber'), icon: Link2, keys: 'Ctrl+L', run: () => goTo('grabber') },
-      { id: 'search', label: t('Torrent search'), icon: Search, run: () => goTo('search') },
       { id: 'rss', label: t('RSS Feeds'), icon: Rss, run: () => goTo('rss') },
       { id: 'stats', label: t('Statistics'), icon: BarChart3, run: () => goTo('stats') },
       { id: 'history', label: t('Download history'), icon: History, keys: 'Ctrl+H', run: () => goTo('history') },

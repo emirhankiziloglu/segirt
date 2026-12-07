@@ -313,9 +313,6 @@ export interface Settings {
   rssInterval: number;
   rssFeeds: RssFeed[];
   rssRules: RssRule[];
-  searchSites: SearchSite[];
-  searchDisabled: string[];
-  searchEnabled: string[];
   onCompleteCommand: string;
   markDownloads: boolean;
   askBeforeStartingPrograms: boolean;
@@ -583,29 +580,6 @@ export interface MediaInfo {
   sizes: Record<string, { size: number; exact: boolean }>;
 }
 
-export interface PlaybackRequest {
-  source?: string;
-  downloadId?: string | null;
-  torrentFile?: string | null;
-  file?: number | null;
-  mode: 'system' | 'browser' | 'none';
-  title?: string | null;
-}
-
-export interface PlaybackView {
-  id: string;
-  state: 'resolving' | 'choose' | 'adding' | 'ready' | 'failed' | 'cancelled';
-  mode: string;
-  title: string;
-  files: { index: number; name: string; size: number }[];
-  file: number | null;
-  url: string | null;
-  downloadId: string | null;
-  reused: boolean;
-  opened: boolean;
-  error: string | null;
-}
-
 export interface TorrentPreview {
   infoHash: string;
   name: string;
@@ -795,37 +769,6 @@ export interface PageBatch {
   cookies?: BrowserCookie[];
 }
 
-export interface SearchSite {
-  name: string;
-  url: string;
-  enabled: boolean;
-}
-
-export interface SearchSiteView {
-  id: string;
-  name: string;
-  url: string;
-  builtin: boolean;
-  enabled: boolean;
-  protected: boolean;
-}
-
-export interface SearchResult {
-  site: string;
-  title: string;
-  download: string;
-  page?: string | null;
-  size?: number | null;
-  seeders?: number | null;
-  leechers?: number | null;
-  published?: string | null;
-}
-
-export interface SearchOutcome {
-  results: SearchResult[];
-  errors: { site: string; error: string }[];
-}
-
 export interface RssFeed {
   url: string;
   name: string;
@@ -866,15 +809,6 @@ export interface Duplicate {
   status: Status;
   previous?: boolean;
   at?: number | null;
-}
-
-export interface TrackerAccess {
-  site: string;
-  state: 'ready' | 'signin' | 'challenge' | 'unavailable' | 'limited' | 'network' | 'unknown';
-  message: string;
-  checkedAt: number | null;
-  confirmedAt: number | null;
-  browser: string | null;
 }
 
 export interface PowerCountdown {
