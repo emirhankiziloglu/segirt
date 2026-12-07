@@ -212,8 +212,15 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let args: Vec<String> = argv.into_iter().skip(1).collect();
+            // "segirt.exe --quit" (the installer, before it replaces the files): close cleanly. In the
+            // tray Segirt has no window the installer could ask to close.
+            if args.iter().any(|a| a.eq_ignore_ascii_case("--quit")) {
+                app.exit(0);
+                return;
+            }
             show_main_window(app);
-            handle_args(app, argv.into_iter().skip(1));
+            handle_args(app, args);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -223,6 +230,10 @@ pub fn run() {
             Some(vec!["--minimized"]),
         ))
         .setup(|app| {
+            // --quit with no Segirt running: nothing to close.
+            if std::env::args().any(|a| a.eq_ignore_ascii_case("--quit")) {
+                std::process::exit(0);
+            }
             let handle = app.handle().clone();
             if let Ok(dir) = handle.path().resource_dir() {
                 i18n::set_dir(dir.join("lang"));

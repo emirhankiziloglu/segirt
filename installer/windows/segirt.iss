@@ -49,7 +49,8 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ShowLanguageDialog=auto
 LanguageDetectionMethod=uilanguage
-CloseApplications=yes
+; Segirt is closed by StopSegirt in [Code] (in the tray it has no window Windows could close).
+CloseApplications=no
 RestartApplications=no
 ChangesAssociations=yes
 MinVersion=10.0
@@ -126,15 +127,61 @@ Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"
 Filename: "{app}\{#AppExe}"; Parameters: "--setup-extensions"; Tasks: extensionall; Flags: nowait skipifsilent runasoriginaluser
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent shellexec
 
-[UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/IM {#AppExe}"; Flags: runhidden; RunOnceId: "StopSegirt"
-
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\browser-extension"
 Type: filesandordirs; Name: "{app}\browser-extension-firefox"
 Type: dirifempty; Name: "{app}"
 
 [Code]
+// In the tray Segirt has no window, so Windows' "close the applications" cannot reach it. Ask it
+// to quit (it saves its list and stops the torrent engine), wait, and only then force it.
+function SegirtRunning(): Boolean;
+var
+  Code: Integer;
+begin
+  // find.exe exits with 0 when tasklist printed the process.
+  Result := Exec(ExpandConstant('{cmd}'), '/C tasklist /NH /FI "IMAGENAME eq {#AppExe}" | find /I "{#AppExe}" >NUL', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+
+procedure StopSegirt();
+var
+  Code, I: Integer;
+begin
+  // Ask it to quit; with no Segirt running this starts and ends at once.
+  if FileExists(ExpandConstant('{app}\{#AppExe}')) then
+  begin
+    Log('Asking Segirt to quit');
+    Exec(ExpandConstant('{app}\{#AppExe}'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
+  for I := 1 to 30 do
+  begin
+    if not SegirtRunning() then
+    begin
+      Log('Segirt is not running');
+      break;
+    end;
+    Sleep(500);
+  end;
+  // Whatever is left (an older Segirt that does not know --quit, or a hung one) is closed by force.
+  if Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+  begin
+    Log('Closed Segirt by force');
+    Sleep(1000);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopSegirt();
+  Result := '';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  StopSegirt();
+  Result := True;
+end;
+
 const
   WebView2Key = 'Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 
