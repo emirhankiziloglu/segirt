@@ -1,7 +1,7 @@
 {
-  "_comment": "Fill these three values from Partner Center (Product management > Product identity) after reserving the app name. Until then `npm run store:msix` stops with an explanation; `npm run store:msix -- --local-test` uses a dummy identity instead.",
-  "identityName": "SET_FROM_PARTNER_CENTER",
-  "publisher": "CN=SET_FROM_PARTNER_CENTER",
-  "publisherDisplayName": "SET_FROM_PARTNER_CENTER",
+  "_comment": "From Partner Center > Segirt (Store ID 9NWKC70KW2Q4) > Product identity, reserved 2026-12-07. `npm run store:msix -- --local-test` still uses a dummy identity.",
+  "identityName": "EmirhanKzlolu.Segirt",
+  "publisher": "CN=8C08B2E1-8AC5-46CC-82DD-C8054CD03294",
+  "publisherDisplayName": "Emirhan Kızıloğlu",
   "displayName": "Segirt"
 }
