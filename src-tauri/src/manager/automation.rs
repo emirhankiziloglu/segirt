@@ -968,12 +968,17 @@ impl Manager {
             limits.0 = 0;
             limits.2 = 0;
         }
-        // Room for a call, music, a video or a game (share.rs); also while "away", since nobody
-        // types during a call. The lower of this and the user's own limit applies.
-        if let Some(kib) = self.share_limit_kib() {
-            let lower = |own: u64| if own == 0 { kib } else { own.min(kib) };
-            limits.0 = lower(limits.0);
-            limits.2 = lower(limits.2);
+        // Held back while downloads raise the latency of a call, music, a video or a game (share.rs);
+        // also while "away", since nobody types during a call. The lower of this and the user's own
+        // limit applies.
+        let lower = |own: u64, kib: u64| if own == 0 { kib } else { own.min(kib) };
+        let (down, up) = self.share_limits_kib();
+        if let Some(kib) = down {
+            limits.0 = lower(limits.0, kib);
+            limits.2 = lower(limits.2, kib);
+        }
+        if let Some(kib) = up {
+            limits.1 = lower(limits.1, kib);
         }
         let changed = {
             let mut st = self.auto.lock();

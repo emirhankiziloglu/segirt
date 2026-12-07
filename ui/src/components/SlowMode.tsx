@@ -42,14 +42,16 @@ function activityLabel(a: ShareActivity): string {
   return a.app;
 }
 
-/** Status bar text while downloads share the line, or null when they run freely. */
+/** Status bar text while something needs the line, or null when nothing does. Says plainly whether
+ * downloads are held back right now or still run at full speed. */
 function shareLabel(share: ShareView | undefined): string | null {
   if (!share) return null;
   if (share.game?.[1] === 'pause') return t('Paused for {game}', { game: share.game[0] });
   if (share.game?.[1] === 'slow') return t('Slower for {game}', { game: share.game[0] });
-  if (share.limit === null || !share.activities.length) return null;
+  if (!share.activities.length) return null;
   const names = share.activities.map(activityLabel);
-  return t('Sharing · {what}', { what: names.slice(0, 2).join(', ') + (names.length > 2 ? '…' : '') });
+  const what = names.slice(0, 2).join(', ') + (names.length > 2 ? '…' : '');
+  return share.limit !== null || share.upLimit !== null ? t('Slower for {what}', { what }) : t('{what} · full speed', { what });
 }
 
 export function SlowModeButton() {
@@ -114,16 +116,28 @@ export function SlowModeButton() {
         {sharing && share && (
           <Box sx={{ px: 2, pt: 1, pb: 1.5, maxWidth: 300 }}>
             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-              {t('Room is left for what you are using')}
+              {share.activities.map(activityLabel).join(', ') || share.game?.[0]}
             </Typography>
-            {share.activities.map((a) => (
-              <Typography key={a.kind + a.app} variant="body2" color="text.secondary" className="tabular-nums">
-                {activityLabel(a)} · {speed(a.need)}
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              {t('Downloads are held back only when they make the line slow for it.')}
+            </Typography>
+            {share.nowMs !== null && share.baseMs !== null && (
+              <Typography variant="body2" color="text.secondary" className="tabular-nums">
+                {t('Latency: {now} ms (normally {base} ms)', { now: share.nowMs, base: share.baseMs })}
               </Typography>
-            ))}
-            {share.limit !== null && (
-              <Typography variant="body2" color="text.secondary" className="tabular-nums" sx={{ mt: 0.5 }}>
+            )}
+            {share.limit !== null ? (
+              <Typography variant="body2" color="text.secondary" className="tabular-nums">
                 {t('Downloads: up to {speed}', { speed: speed(share.limit) })}
+              </Typography>
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                {t('Downloads: full speed')}
+              </Typography>
+            )}
+            {share.upLimit !== null && (
+              <Typography variant="body2" color="text.secondary" className="tabular-nums">
+                {t('Uploads: up to {speed}', { speed: speed(share.upLimit) })}
               </Typography>
             )}
           </Box>

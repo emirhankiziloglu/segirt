@@ -1,9 +1,13 @@
-//! The manager side of sharing the line (see share.rs): every second it measures the line, looks at
-//! what the user is doing, and sets the download limit that leaves just enough for it. A full-screen
-//! game gets a question instead; the answer is remembered per game.
+//! The manager side of sharing the line (see share.rs): every second it looks at what the user is
+//! doing and, while something needs the line, lets the latency controller hold downloads and
+//! uploads back just as much as keeps the line's latency calm. A full-screen game gets a question
+//! instead; the answer is remembered per game.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
 
 use super::Manager;
 use crate::model::Status;
@@ -12,19 +16,42 @@ use crate::share::{self, BrowserVideo, Game};
 /// How long a video report from the browser counts (the extension repeats it while playing).
 const VIDEO_VALID: Duration = Duration::from_secs(15);
 
+/// The pinger runs only while something needs the line.
+static PINGING: AtomicBool = AtomicBool::new(false);
+static PINGER: std::sync::Once = std::sync::Once::new();
+/// The last round trip and when it was measured.
+static LAST_RTT: Mutex<Option<(u32, Instant)>> = parking_lot::const_mutex(None);
+
+/// A thread of its own sends the pings (each may wait up to a second for an answer).
+fn start_pinger() {
+    PINGER.call_once(|| {
+        let _ = std::thread::Builder::new().name("segirt-ping".into()).spawn(|| loop {
+            if PINGING.load(Ordering::Relaxed) {
+                if let Some(rtt) = share::ping() {
+                    *LAST_RTT.lock() = Some((rtt, Instant::now()));
+                }
+                std::thread::sleep(Duration::from_millis(900));
+            } else {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+        });
+    });
+}
+
 impl Manager {
     /// Called every second by the automation tick.
     pub(super) fn share_tick(self: &Arc<Self>, ticks: u64) {
         let s = self.settings();
         if !s.smart_share {
+            PINGING.store(false, Ordering::Relaxed);
             let mut st = self.share.lock();
             st.limit = None;
+            st.up_limit = None;
             st.activities.clear();
             st.game = None;
+            st.control.reset();
             return;
         }
-        let own = self.own_download_rate();
-        self.measure_line(own, s.line_capacity);
         if ticks % 6 == 0 {
             let audio = share::audio_in_use();
             self.share.lock().audio = audio;
@@ -32,24 +59,29 @@ impl Manager {
         if ticks % 4 == 0 {
             self.game_check();
         }
+        let (own_down, own_up) = self.own_rates();
         let mut st = self.share.lock();
         let video = st.video.as_ref().filter(|(_, at)| at.elapsed() < VIDEO_VALID).map(|(v, _)| v.clone());
         st.activities = share::activities(&st.audio, video.as_ref());
-        st.limit = match &st.game {
-            Some(Game { choice: Some(c), .. }) if c == "slow" => Some(share::game_limit(st.capacity)),
-            _ => share::share_limit(st.capacity, &st.activities),
-        };
-        // Learned capacity is kept across runs; written only when it changed noticeably.
-        let capacity = st.capacity;
-        drop(st);
-        let saved = s.line_capacity;
-        if capacity > saved + saved / 10 || capacity + capacity / 5 < saved {
-            let _ = self.update_settings(|s| s.line_capacity = capacity);
+        let game_slow = matches!(&st.game, Some(Game { choice: Some(c), .. }) if c == "slow");
+        match share::delay_target(&st.activities, game_slow) {
+            Some(target) => {
+                start_pinger();
+                PINGING.store(true, Ordering::Relaxed);
+                let rtt = LAST_RTT.lock().filter(|(_, at)| at.elapsed() < Duration::from_secs(3)).map(|(r, _)| r);
+                st.control.step(rtt, own_down, own_up, target);
+            }
+            None => {
+                PINGING.store(false, Ordering::Relaxed);
+                st.control.reset();
+            }
         }
+        st.limit = st.control.down;
+        st.up_limit = st.control.up;
     }
 
-    /// What Segirt itself receives now, bytes per second.
-    fn own_download_rate(&self) -> u64 {
+    /// What Segirt itself receives and sends now, bytes per second.
+    fn own_rates(&self) -> (u64, u64) {
         let http: u64 = self
             .entries
             .lock()
@@ -57,36 +89,10 @@ impl Manager {
             .filter(|e| e.rec.kind != crate::model::Kind::Torrent && e.rec.status == Status::Active)
             .map(|e| e.live.speed)
             .sum();
-        let torrent = self.torrent_if_running().map(|t| t.status().download_speed).unwrap_or(0);
-        http + torrent
-    }
-
-    /// Reads the adapters' counters: the total rate teaches the line's capacity, and the part that
-    /// is not Segirt's is what other programs use.
-    fn measure_line(&self, own: u64, saved: u64) {
-        let Some(rx) = share::received_bytes() else {
-            return;
-        };
-        let now = Instant::now();
-        let mut st = self.share.lock();
-        if st.capacity == 0 {
-            st.capacity = saved;
-        }
-        if let Some((at, before)) = st.last_rx {
-            let secs = now.duration_since(at).as_secs_f64();
-            if secs > 0.2 && rx >= before {
-                let rate = ((rx - before) as f64 / secs) as u64;
-                st.rates.push_back(rate);
-                if st.rates.len() > 3 {
-                    st.rates.pop_front();
-                }
-                // Three seconds in a row: a burst of one second says little about the line.
-                let steady = st.rates.iter().copied().min().unwrap_or(0);
-                st.capacity = share::learn_capacity(st.capacity, steady, secs.round() as u64);
-                st.others = rate.saturating_sub(own);
-            }
-        }
-        st.last_rx = Some((now, rx));
+        let torrent = self.torrent_if_running().map(|t| t.status());
+        let down = http + torrent.as_ref().map(|t| t.download_speed).unwrap_or(0);
+        let up = torrent.as_ref().map(|t| t.upload_speed).unwrap_or(0);
+        (down, up)
     }
 
     /// Notices a game starting and ending; asks the user (or applies what they chose last time).
@@ -178,8 +184,10 @@ impl Manager {
         self.share.lock().video = playing.then(|| (BrowserVideo { height, site }, Instant::now()));
     }
 
-    /// The sharing limit, KiB per second, to combine with the user's own limits.
-    pub(super) fn share_limit_kib(&self) -> Option<u64> {
-        self.share.lock().limit.map(|b| (b / 1024).max(1))
+    /// The sharing limits (download, upload), KiB per second, to combine with the user's own.
+    pub(super) fn share_limits_kib(&self) -> (Option<u64>, Option<u64>) {
+        let st = self.share.lock();
+        let kib = |b: u64| (b / 1024).max(1);
+        (st.limit.map(kib), st.up_limit.map(kib))
     }
 }

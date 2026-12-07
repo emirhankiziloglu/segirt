@@ -10,8 +10,13 @@
 //! - a full-screen game: the user is asked once whether to pause, slow down or carry on, because an
 //!   online game suffers from any download, whatever its speed.
 //!
-//! What the line can carry is learned from the network card's own counters: the highest total
-//! download rate seen. Other programs' traffic is that total minus Segirt's own.
+//! How much is "just enough" is not guessed from a learned line speed (that guess got stuck low:
+//! while downloads were held back, the line never looked faster than the limit). Segirt watches
+//! the line's latency instead, like BitTorrent's uTP: while something needs the line it pings an
+//! internet host every second, and only when the round trip rises clearly above its quiet level,
+//! the sign that downloads fill the router's queue, it holds downloads and uploads back; when the
+//! latency is calm again it lets them speed up step by step. If the downloads do not disturb the
+//! call or the video, they are not slowed at all.
 
 use serde::Serialize;
 
@@ -81,7 +86,18 @@ const NOT_GAMES: &[&str] = &[
     "explorer", "vlc", "mpc-hc64", "mpc-hc", "mpc-be64", "potplayermini64", "potplayermini", "wmplayer",
     "video.ui", "microsoft.media.player", "applicationframehost", "powerpnt", "segirt", "msedgewebview2",
     "lockapp", "searchhost", "startmenuexperiencehost", "shellexperiencehost", "textinputhost",
-    "obs64", "mstsc", "vmconnect", "netflix", "wwahost",
+    "obs64", "mstsc", "vmconnect", "netflix", "wwahost", "stremio", "stremio-shell-ng", "mpv",
+    "potplayer", "potplayer64", "kodi", "plex", "plex htpc", "jellyfin media player", "mpc-be",
+];
+/// Players that stream video from the internet while they play sound.
+const VIDEO_APPS: &[(&str, &str)] = &[
+    ("stremio", "Stremio"),
+    ("stremio-shell-ng", "Stremio"),
+    ("netflix", "Netflix"),
+    ("plex", "Plex"),
+    ("plex htpc", "Plex"),
+    ("jellyfin media player", "Jellyfin"),
+    ("kodi", "Kodi"),
 ];
 
 /// "Discord.exe" -> "discord".
@@ -123,6 +139,8 @@ pub fn activities(audio: &[AudioUse], video: Option<&BrowserVideo>) -> Vec<Activ
             add(Activity { kind: "call", app: app.into(), need: CALL_NEED });
         } else if let Some(app) = lookup(MUSIC_APPS, &a.exe).filter(|_| !a.capture) {
             add(Activity { kind: "music", app: app.into(), need: MUSIC_NEED });
+        } else if let Some(app) = lookup(VIDEO_APPS, &a.exe).filter(|_| !a.capture) {
+            add(Activity { kind: "video", app: app.into(), need: VIDEO_NEED_UNKNOWN });
         }
     }
     match video {
@@ -138,38 +156,103 @@ pub fn activities(audio: &[AudioUse], video: Option<&BrowserVideo>) -> Vec<Activ
     out
 }
 
-/// The download limit that leaves room for `activities`, bytes per second; None = no limit needed.
-///
-/// `capacity` is the line's learned top rate. The activities get what they need plus a fifth; a
-/// call also keeps a fifth of the line free, because a full queue in the router delays voice even
-/// when there is bandwidth to spare. Downloads always keep a tenth of the line.
-pub fn share_limit(capacity: u64, activities: &[Activity]) -> Option<u64> {
-    if capacity == 0 || activities.is_empty() {
-        return None;
+/// How much extra latency each activity tolerates before downloads are held back, milliseconds.
+pub fn delay_target(activities: &[Activity], game_slow: bool) -> Option<u32> {
+    if game_slow {
+        return Some(15);
     }
-    let need: u64 = activities.iter().map(|a| a.need).sum();
-    let mut limit = (capacity * 9 / 10).saturating_sub(need + need / 5);
     if activities.iter().any(|a| a.kind == "call") {
-        limit = limit.min(capacity * 4 / 5);
-    }
-    Some(limit.max(capacity / 10).max(64 * KIB))
-}
-
-/// The limit while a game runs and the user chose "slow down": little enough to keep the game's
-/// ping steady on most lines.
-pub fn game_limit(capacity: u64) -> u64 {
-    if capacity == 0 {
-        512 * KIB
+        Some(25)
+    } else if activities.is_empty() {
+        None
     } else {
-        (capacity / 4).max(128 * KIB)
+        Some(50)
     }
 }
 
-/// Learns the line's top rate from a measured total rate: it only rises (a slower moment says
-/// nothing about the line), apart from a slow decay so a new, slower network is learned in time.
-pub fn learn_capacity(known: u64, measured: u64, elapsed_secs: u64) -> u64 {
-    let decayed = known.saturating_sub(known / 100_000 * elapsed_secs.min(3600));
-    decayed.max(measured)
+/// Downloads and uploads are never held below these, bytes per second.
+const FLOOR_DOWN: u64 = 128 * KIB;
+const FLOOR_UP: u64 = 32 * KIB;
+/// A limit raised past this is dropped altogether.
+const NO_LIMIT_ABOVE: u64 = 1024 * 1024 * KIB;
+/// Round trips kept for the quiet level (about three minutes at one per second).
+const BASE_SAMPLES: usize = 180;
+
+/// Holds downloads and uploads back only while they raise the line's latency (see the top).
+#[derive(Default, Debug)]
+pub struct Controller {
+    base: std::collections::VecDeque<u32>,
+    recent: std::collections::VecDeque<u32>,
+    pub down: Option<u64>,
+    pub up: Option<u64>,
+    /// Steps since the limits last changed (cuts wait two steps, raises three).
+    calm: u32,
+}
+
+impl Controller {
+    /// Stops holding anything back (nothing needs the line any more).
+    pub fn reset(&mut self) {
+        self.recent.clear();
+        self.down = None;
+        self.up = None;
+        self.calm = 0;
+    }
+
+    /// The quiet round trip (lowest of the last minutes) and the current one (median of three).
+    pub fn delays(&self) -> Option<(u32, u32)> {
+        let base = *self.base.iter().min()?;
+        let mut r: Vec<u32> = self.recent.iter().copied().collect();
+        r.sort_unstable();
+        Some((base, *r.get(r.len() / 2)?))
+    }
+
+    /// One step, once a second: a round trip (None when the ping got no answer), what Segirt
+    /// receives and sends now, and the extra latency allowed.
+    pub fn step(&mut self, rtt: Option<u32>, own_down: u64, own_up: u64, target_ms: u32) {
+        let Some(rtt) = rtt else {
+            return;
+        };
+        self.base.push_back(rtt);
+        if self.base.len() > BASE_SAMPLES {
+            self.base.pop_front();
+        }
+        self.recent.push_back(rtt);
+        if self.recent.len() > 3 {
+            self.recent.pop_front();
+        }
+        self.calm += 1;
+        let Some((base, now)) = self.delays() else {
+            return;
+        };
+        let delay = now.saturating_sub(base);
+        if delay > target_ms && self.calm >= 2 {
+            // The queue is filling: take a quarter off what flows now (uploads more, they fill the
+            // small upstream queue first).
+            let cut = |current: Option<u64>, own: u64, keep: u64, floor: u64| -> Option<u64> {
+                let to = (own * keep / 100).max(floor);
+                Some(current.map_or(to, |c| c.min(to)))
+            };
+            self.down = cut(self.down, own_down, 75, FLOOR_DOWN);
+            self.up = cut(self.up, own_up, 60, FLOOR_UP);
+            self.calm = 0;
+        } else if delay * 2 < target_ms && self.calm >= 3 {
+            // Calm: a limit that is actually reached may grow by a seventh.
+            let raise = |current: Option<u64>, own: u64| -> Option<u64> {
+                let c = current?;
+                if own * 100 < c * 85 {
+                    return Some(c);
+                }
+                let next = c + c / 7;
+                (next < NO_LIMIT_ABOVE).then_some(next)
+            };
+            let (d, u) = (raise(self.down, own_down), raise(self.up, own_up));
+            if (d, u) != (self.down, self.up) {
+                self.down = d;
+                self.up = u;
+                self.calm = 0;
+            }
+        }
+    }
 }
 
 /* ---------- state kept between ticks ---------- */
@@ -187,20 +270,14 @@ pub struct Game {
 
 #[derive(Default)]
 pub struct State {
-    /// The adapters' received-bytes counter at the last tick.
-    pub last_rx: Option<(std::time::Instant, u64)>,
-    /// The last few total download rates, bytes per second.
-    pub rates: std::collections::VecDeque<u64>,
-    /// The line's learned top rate, bytes per second.
-    pub capacity: u64,
-    /// What other programs receive now, bytes per second.
-    pub others: u64,
     pub audio: Vec<AudioUse>,
     pub video: Option<(BrowserVideo, std::time::Instant)>,
     pub activities: Vec<Activity>,
     pub game: Option<Game>,
-    /// The current limit for downloads, bytes per second.
+    pub control: Controller,
+    /// The current limits for downloads and uploads, bytes per second.
     pub limit: Option<u64>,
+    pub up_limit: Option<u64>,
 }
 
 /// What the status bar shows about sharing.
@@ -208,8 +285,10 @@ pub struct State {
 #[serde(rename_all = "camelCase")]
 pub struct View {
     pub limit: Option<u64>,
-    pub capacity: u64,
-    pub others: u64,
+    pub up_limit: Option<u64>,
+    /// The line's quiet round trip and the current one, milliseconds (while something needs it).
+    pub base_ms: Option<u32>,
+    pub now_ms: Option<u32>,
     pub activities: Vec<Activity>,
     /// The running game's name, and what the user chose for it ("pause", "slow", "keep", "" = not yet).
     pub game: Option<(String, String)>,
@@ -217,10 +296,12 @@ pub struct View {
 
 impl State {
     pub fn view(&self) -> View {
+        let delays = if self.activities.is_empty() && self.game.is_none() { None } else { self.control.delays() };
         View {
             limit: self.limit,
-            capacity: self.capacity,
-            others: self.others,
+            up_limit: self.up_limit,
+            base_ms: delays.map(|d| d.0),
+            now_ms: delays.map(|d| d.1),
             activities: self.activities.clone(),
             game: self.game.as_ref().map(|g| (game_name(&g.exe), g.choice.clone().unwrap_or_default())),
         }
@@ -374,32 +455,42 @@ pub fn fullscreen_game() -> Option<(u32, String)> {
     None
 }
 
-/// Bytes received so far by all physical network adapters that are up.
+/// Round trip to an internet host, milliseconds (ICMP echo, no administrator rights needed).
 #[cfg(windows)]
-pub fn received_bytes() -> Option<u64> {
-    use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
-    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
-    // SAFETY: the table is allocated by GetIfTable2 and freed with FreeMibTable.
-    unsafe {
-        let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
-        if GetIfTable2(&mut table) != 0 || table.is_null() {
-            return None;
+pub fn ping() -> Option<u32> {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{IcmpCloseHandle, IcmpCreateFile, IcmpSendEcho, ICMP_ECHO_REPLY};
+    // Cloudflare and Google DNS: answer pings reliably and sit beyond the user's own router.
+    for host in [[1u8, 1, 1, 1], [8, 8, 8, 8]] {
+        // SAFETY: the handle is closed before returning; buffers outlive the call.
+        unsafe {
+            let h = IcmpCreateFile();
+            if h.is_null() || h as isize == -1 {
+                return None;
+            }
+            let data = [0x53u8; 32];
+            let mut reply = vec![0u8; std::mem::size_of::<ICMP_ECHO_REPLY>() + data.len() + 8];
+            let n = IcmpSendEcho(
+                h,
+                u32::from_ne_bytes(host),
+                data.as_ptr().cast(),
+                data.len() as u16,
+                std::ptr::null(),
+                reply.as_mut_ptr().cast(),
+                reply.len() as u32,
+                1000,
+            );
+            let answer = (n > 0).then(|| std::ptr::read_unaligned(reply.as_ptr() as *const ICMP_ECHO_REPLY));
+            IcmpCloseHandle(h);
+            if let Some(r) = answer.filter(|r| r.Status == 0) {
+                return Some(r.RoundTripTime.max(1));
+            }
         }
-        let n = (*table).NumEntries as usize;
-        let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), n);
-        let total = rows
-            .iter()
-            // HardwareInterface is the first bit of the flags: skips loopback, VPN and virtual adapters.
-            .filter(|r| r.OperStatus == IfOperStatusUp && r.InterfaceAndOperStatusFlags._bitfield & 1 == 1)
-            .map(|r| r.InOctets)
-            .sum();
-        FreeMibTable(table as *const _);
-        Some(total)
     }
+    None
 }
 
 #[cfg(not(windows))]
-pub fn received_bytes() -> Option<u64> {
+pub fn ping() -> Option<u32> {
     None
 }
 
@@ -429,30 +520,65 @@ mod tests {
     }
 
     #[test]
-    fn leaves_just_enough() {
-        let mbps = |m: u64| m * 1_000_000 / 8;
-        let line = mbps(100);
-        // Nothing going on: no limit.
-        assert_eq!(share_limit(line, &[]), None);
-        // A 1080p video on a 100 Mbps line: downloads keep about 83 Mbps.
-        let video = activities(&[], Some(&BrowserVideo { height: 1080, site: "YouTube".into() }));
-        let l = share_limit(line, &video).unwrap();
-        assert!(l > mbps(82) && l < mbps(84), "{l}");
-        // A call keeps a fifth of the line free for steady voice.
-        let call = activities(&[audio("Discord.exe", true)], None);
-        assert_eq!(share_limit(line, &call), Some(line * 4 / 5));
-        // A slow line with 4K video: downloads still get a tenth.
-        let uhd = activities(&[], Some(&BrowserVideo { height: 2160, site: "YouTube".into() }));
-        assert_eq!(share_limit(mbps(20), &uhd), Some(mbps(20) / 10));
-        // Unknown line: no guess.
-        assert_eq!(share_limit(0, &call), None);
+    fn holds_back_only_while_the_latency_rises() {
+        let mb = 1024 * 1024;
+        let mut c = Controller::default();
+        // Quiet line, 20 ms: nothing is held back, however fast the download.
+        for _ in 0..10 {
+            c.step(Some(20), 10 * mb, 4 * mb, 25);
+        }
+        assert_eq!((c.down, c.up), (None, None));
+        // The queue fills (round trip 90 ms): a quarter off the download, more off the upload.
+        for _ in 0..3 {
+            c.step(Some(90), 10 * mb, 4 * mb, 25);
+        }
+        assert_eq!(c.down, Some(10 * mb * 3 / 4));
+        assert_eq!(c.up, Some(4 * mb * 3 / 5));
+        // Still too slow to settle: cut again, from what flows now.
+        for _ in 0..2 {
+            c.step(Some(90), 7 * mb, 2 * mb, 25);
+        }
+        assert!(c.down.unwrap() < 10 * mb * 3 / 4);
+        let held = c.down.unwrap();
+        // Calm again and the limit is reached: it grows step by step.
+        for _ in 0..12 {
+            c.step(Some(21), held, c.up.unwrap(), 25);
+        }
+        assert!(c.down.unwrap() > held);
+        // Nothing needs the line any more: everything is free.
+        c.reset();
+        assert_eq!((c.down, c.up), (None, None));
     }
 
     #[test]
-    fn learns_the_line_upwards_with_a_slow_decay() {
-        assert_eq!(learn_capacity(0, 500, 1), 500);
-        assert_eq!(learn_capacity(10_000_000, 2_000_000, 1), 9_999_900);
-        assert_eq!(learn_capacity(10_000_000, 12_000_000, 1), 12_000_000);
+    fn never_holds_below_the_floor_and_lets_go_eventually() {
+        let mut c = Controller::default();
+        for _ in 0..4 {
+            c.step(Some(10), 0, 0, 25);
+        }
+        for _ in 0..20 {
+            c.step(Some(200), 1000, 100, 25);
+        }
+        assert_eq!((c.down, c.up), (Some(FLOOR_DOWN), Some(FLOOR_UP)));
+        // A long calm stretch at the limit: the limit grows until it is dropped altogether.
+        let mut steps = 0;
+        while c.down.is_some() && steps < 2000 {
+            let (d, u) = (c.down.unwrap_or(0), c.up.unwrap_or(0));
+            c.step(Some(10), d, u, 25);
+            steps += 1;
+        }
+        assert_eq!(c.down, None, "after {steps} steps");
+    }
+
+    #[test]
+    fn the_allowed_delay_depends_on_what_is_going_on() {
+        let call = activities(&[audio("Discord.exe", true)], None);
+        let video = activities(&[audio("stremio-shell-ng.exe", false)], None);
+        assert_eq!(video[0].app, "Stremio");
+        assert_eq!(delay_target(&call, false), Some(25));
+        assert_eq!(delay_target(&video, false), Some(50));
+        assert_eq!(delay_target(&[], true), Some(15));
+        assert_eq!(delay_target(&[], false), None);
     }
 
     #[test]
@@ -468,6 +594,6 @@ mod tests {
     fn probe_this_pc() {
         println!("audio: {:?}", audio_in_use());
         println!("game: {:?}", fullscreen_game());
-        println!("received: {:?}", received_bytes());
+        println!("ping: {:?}", ping());
     }
 }

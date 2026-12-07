@@ -56,10 +56,9 @@ use tauri_plugin_autostart::MacosLauncher;
 use manager::{Manager, Pending};
 use model::AddRequest;
 
-/// Where the main window was when it was closed to the tray: (position, size, maximized).
-static MAIN_PLACE: std::sync::Mutex<
-    Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>, bool)>,
-> = std::sync::Mutex::new(None);
+/// Where the main window was when it was closed to the tray: position, size, maximized.
+type Place = (tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>, bool);
+static MAIN_PLACE: std::sync::Mutex<Option<Place>> = std::sync::Mutex::new(None);
 
 /// The main window, built from its tauri.conf.json definition when it does not exist.
 ///

@@ -734,12 +734,12 @@ export interface ShareActivity {
 }
 
 export interface ShareView {
-  /** Downloads' limit now, bytes per second; null = no limit needed. */
+  /** Downloads' and uploads' limits now, bytes per second; null = not held back. */
   limit: number | null;
-  /** The line's learned top rate, bytes per second (0 = not known yet). */
-  capacity: number;
-  /** What other programs receive now, bytes per second. */
-  others: number;
+  upLimit: number | null;
+  /** The line's quiet round trip and the current one, milliseconds (while something needs the line). */
+  baseMs: number | null;
+  nowMs: number | null;
   activities: ShareActivity[];
   /** The running game and the choice for it ("pause", "slow", "keep"; "" = not answered). */
   game: [string, string] | null;

@@ -150,7 +150,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   language_strings: () => TR,
   bridge_status: () => ({ running: true, port: 6871, error: null }),
   power_status: () => null,
-  get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false, monthBytes: 41.3e9, metered: /[?&]metered/.test(location.search), share: { limit: 9.4 * MB, capacity: 12.5 * MB, others: 0.9 * MB, activities: [{ kind: 'call', app: 'Discord', need: 256 * 1024 }, { kind: 'video', app: 'YouTube 1080p', need: 750_000 }], game: null } }),
+  get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false, monthBytes: 41.3e9, metered: /[?&]metered/.test(location.search), share: { limit: 6.2 * MB, upLimit: 0.4 * MB, baseMs: 18, nowMs: 31, activities: [{ kind: 'call', app: 'Discord', need: 256 * 1024 }, { kind: 'video', app: 'YouTube 1080p', need: 750_000 }], game: null } }),
   take_pending: () => [],
   browser_list: () => [
     { id: 'chrome', name: 'Google Chrome', engine: 'chromium', path: '', extensionsPage: 'chrome://extensions' },
