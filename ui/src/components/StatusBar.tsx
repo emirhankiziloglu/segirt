@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Select, Tooltip, Typography } from '@mui/material';
-import { ArrowDown, ArrowUp, Eye, Lock, Plug, Power, Zap } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, Lock, Plug, Power, Signal, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
-import { count, speed } from '../lib/format';
+import { bytes, count, speed } from '../lib/format';
 import { openSettings, patchSettings, run, setCaptchaPanel, useApp } from '../lib/store';
 import type { Settings } from '../types';
 import { Flex } from './Flex';
@@ -24,6 +24,38 @@ export function powerLabel(a: string): string {
   }
 }
 
+/** Metered connection and the month's use against the limit; shown only when one of them applies. */
+function DataUse({ capGb, used, metered }: { capGb: number; used: number; metered: boolean }) {
+  const cap = capGb * 1e9;
+  const share = cap > 0 ? used / cap : 0;
+  const warn = metered || share >= 0.9;
+  const label = cap > 0 ? `${bytes(used)} / ${capGb} GB` : t('Metered');
+  const tip = [metered ? t('This connection is metered (mobile data or a phone hotspot)') : null, cap > 0 ? t('Downloaded this month, against your monthly limit') : null]
+    .filter(Boolean)
+    .join('. ');
+  return (
+    <Tooltip title={tip}>
+      <ButtonBase
+        onClick={() => openSettings('transfer')}
+        aria-label={`${label}. ${tip}`}
+        sx={(th) => ({
+          gap: 1,
+          px: 2,
+          py: 0.5,
+          borderRadius: 999,
+          fontSize: 13,
+          fontWeight: 600,
+          color: warn ? th.vars.palette.status.pending.fg : th.vars.palette.text.secondary,
+          bgcolor: warn ? th.vars.palette.status.pending.bg : 'transparent'
+        })}
+      >
+        <Signal size={14} />
+        <span className="tabular-nums">{label}</span>
+      </ButtonBase>
+    </Tooltip>
+  );
+}
+
 export function StatusBar() {
   const stats = useApp((s) => s.stats);
   const bridge = useApp((s) => s.bridge);
@@ -32,6 +64,7 @@ export function StatusBar() {
   const tor = useApp((s) => !!s.settings?.torEnabled);
   const captchas = useApp((s) => s.captchas.length);
   const captchaPanel = useApp((s) => s.captchaPanel);
+  const capGb = useApp((s) => s.settings?.dataCapGb ?? 0);
 
   return (
     <Flex
@@ -98,6 +131,7 @@ export function StatusBar() {
           </ButtonBase>
         </Tooltip>
       )}
+      {(stats?.metered || capGb > 0) && <DataUse capGb={capGb} used={stats?.monthBytes ?? 0} metered={!!stats?.metered} />}
       <SlowModeButton />
       <Flex direction="row" spacing={2} alignItems="center">
         <Tooltip title={t('When the queue finishes')}>

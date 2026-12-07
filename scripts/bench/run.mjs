@@ -30,6 +30,7 @@ const sizeMib = Number(arg('--size-mib', 128));
 const rateKib = Number(arg('--rate-kib', 4096));
 const latencyMs = Number(arg('--latency-ms', 40));
 const reqRate = Number(arg('--req-rate', 0));
+const lineKib = Number(arg('--line-kib', 0));
 const reqBurst = Number(arg('--req-burst', 2));
 const label = arg('--label', 'segirt');
 const segirt = arg('--segirt', path.join(root, 'src-tauri', 'target', 'release', 'examples', 'segirt-bench.exe'));
@@ -69,7 +70,7 @@ async function http(url, method = 'GET') {
 
 function startServer() {
   return new Promise((resolve, reject) => {
-    const p = spawn('python', ['-I', path.join(here, 'server.py'), '--size-mib', String(sizeMib), '--rate-kib', String(rateKib), '--latency-ms', String(latencyMs), '--req-rate', String(reqRate), '--req-burst', String(reqBurst)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const p = spawn('python', ['-I', path.join(here, 'server.py'), '--size-mib', String(sizeMib), '--rate-kib', String(rateKib), '--latency-ms', String(latencyMs), '--req-rate', String(reqRate), '--req-burst', String(reqBurst), '--line-kib', String(lineKib)], { stdio: ['ignore', 'pipe', 'inherit'] });
     p.stdout.once('data', (d) => {
       try {
         resolve({ proc: p, info: JSON.parse(String(d).trim().split('\n')[0]) });
@@ -192,7 +193,7 @@ async function main() {
     refused: median(rs.map((r) => r.refused ?? NaN))
   }));
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  fs.writeFileSync(outFile, JSON.stringify({ when: new Date().toISOString(), machine, source: internet ? { url } : { url, sizeMib, rateKibPerConnection: rateKib, latencyMs, reqRate, reqBurst }, repeats, summary, results }, null, 2));
+  fs.writeFileSync(outFile, JSON.stringify({ when: new Date().toISOString(), machine, source: internet ? { url } : { url, sizeMib, rateKibPerConnection: rateKib, latencyMs, reqRate, reqBurst, lineKib }, repeats, summary, results }, null, 2));
   console.log('\nsummary (medians):');
   console.table(summary.map((s) => ({ ...s, wall_s: +s.wall_s.toFixed(2), avg_mib_s: +s.avg_mib_s.toFixed(1), first_byte_ms: +s.first_byte_ms.toFixed(0), cpu_s: +s.cpu_s.toFixed(2), written_mib: +s.written_mib.toFixed(0), served_mib: +s.served_mib.toFixed(0) })));
   console.log(`written to ${outFile}`);

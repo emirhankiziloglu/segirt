@@ -1,6 +1,6 @@
 // Settings shell: the section list and search. Each section lives in components/settings/.
 import { useMemo, useState, type ComponentType } from 'react';
-import { Box, InputAdornment, List, ListItemButton, TextField, Typography } from '@mui/material';
+import { Box, Divider, FormControlLabel, InputAdornment, List, ListItemButton, Switch, TextField, Typography } from '@mui/material';
 import {
   Archive,
   Bell,
@@ -139,17 +139,42 @@ const GROUPS: { id: string; label: string }[] = [
   { id: 'About', label: '' }
 ];
 
+/** What a normal user needs; everything else shows when "Show advanced settings" is on. */
+const BASIC = new Set(['appearance', 'general', 'notices', 'files', 'transfer', 'scheduler', 'browser', 'media', 'about']);
+
+const ADVANCED_KEY = 'segirt.settings.advanced';
+const readAdvanced = () => {
+  try {
+    return localStorage.getItem(ADVANCED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 export function SettingsView({ section, onSection }: { section: SettingsSection; onSection: (s: SettingsSection) => void }) {
   const ready = useApp((x) => !!x.settings);
   const [query, setQuery] = useState('');
+  const [advancedPref, setAdvancedPref] = useState(readAdvanced);
+  const current = SECTIONS.find((x) => x.id === section) ?? SECTIONS[0];
+  // Opening an advanced section (a link from elsewhere, or a search hit) shows the advanced list too.
+  const advanced = advancedPref || !BASIC.has(current.id);
   const matches = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr');
-    if (!q) return SECTIONS;
-    return SECTIONS.filter((x) => `${x.label} ${t(x.label)} ${x.keywords}`.toLocaleLowerCase('tr').includes(q));
-  }, [query]);
+    // Search always covers every section.
+    if (q) return SECTIONS.filter((x) => `${x.label} ${t(x.label)} ${x.keywords}`.toLocaleLowerCase('tr').includes(q));
+    return advanced ? SECTIONS : SECTIONS.filter((x) => BASIC.has(x.id));
+  }, [query, advanced]);
   if (!ready) return null;
-  const current = SECTIONS.find((x) => x.id === section) ?? SECTIONS[0];
+
+  function toggleAdvanced(on: boolean) {
+    setAdvancedPref(on);
+    try {
+      localStorage.setItem(ADVANCED_KEY, on ? '1' : '0');
+    } catch {
+      /* storage can be blocked */
+    }
+    if (!on && !BASIC.has(current.id)) onSection('appearance');
+  }
   const Body = current.render;
   return (
     <Flex direction="row" sx={{ height: '100%', minHeight: 0 }}>
@@ -203,6 +228,12 @@ export function SettingsView({ section, onSection }: { section: SettingsSection;
             </Typography>
           )}
         </Box>
+        <Divider sx={{ mt: 2, mb: 1 }} />
+        <FormControlLabel
+          sx={{ mx: 0, py: 0.5, px: 1, justifyContent: 'space-between', flexDirection: 'row-reverse', '& .MuiFormControlLabel-label': { fontSize: 13 } }}
+          control={<Switch size="small" checked={advanced} onChange={(e) => toggleAdvanced(e.target.checked)} />}
+          label={t('Show advanced settings')}
+        />
       </Box>
       <Box sx={{ flex: 1, minWidth: 0, overflowY: 'auto', p: 6, pl: 2 }}>
         <Box sx={{ maxWidth: 900 }}>

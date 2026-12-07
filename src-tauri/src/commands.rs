@@ -283,6 +283,22 @@ pub fn show_in_folder(app: AppHandle, mgr: Mgr<'_>, id: String) -> R<()> {
 }
 
 #[tauri::command]
+pub async fn share_to_phone(mgr: Mgr<'_>, id: String) -> R<crate::phoneshare::Shared> {
+    let rec = mgr.record(&id).map_err(anyhow_err)?;
+    if rec.status != crate::model::Status::Completed {
+        return Err("only finished downloads can be sent to a phone".into());
+    }
+    mgr.open_check(&id, false).map_err(anyhow_err)?;
+    let path = mgr.file_path(&id).map_err(anyhow_err)?;
+    crate::phoneshare::share(path).await.map_err(anyhow_err)
+}
+
+#[tauri::command]
+pub fn stop_phone_share() {
+    crate::phoneshare::stop();
+}
+
+#[tauri::command]
 pub fn drag_out(mgr: Mgr<'_>, window: tauri::WebviewWindow, ids: Vec<String>) -> R<usize> {
     let files: Vec<std::path::PathBuf> = ids
         .iter()
@@ -876,10 +892,7 @@ pub async fn remove_extension_everywhere(mgr: Mgr<'_>) -> R<Settings> {
         for o in &s.trusted_extensions {
             pending.insert(o.clone());
         }
-        pending.insert(format!(
-            "chrome-extension://{}",
-            crate::nativehost::CHROMIUM_ID
-        ));
+        pending.extend(crate::nativehost::known_origins());
     }
     s.trusted_extensions.clear();
     s.extension_setup_done = false;

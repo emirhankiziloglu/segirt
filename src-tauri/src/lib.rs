@@ -10,10 +10,12 @@ mod clicknload;
 mod clipboard;
 mod commands;
 mod crawl;
+mod datacap;
 mod dragout;
 mod engine;
 mod extras;
 mod feeds;
+mod hostlimits;
 mod i18n;
 mod ipfilter;
 mod manager;
@@ -22,6 +24,8 @@ mod model;
 pub mod nativehost;
 mod net;
 mod notice;
+mod phoneshare;
+pub mod packaged;
 mod portable;
 mod protection;
 mod remote;
@@ -166,7 +170,12 @@ pub fn run() {
             let settings = mgr.settings_copy();
             if portable::dir().is_none() {
                 use tauri_plugin_autostart::ManagerExt;
-                if let Ok(on) = handle.autolaunch().is_enabled() {
+                // Packaged (Microsoft Store) builds use the manifest's startup task, not the Run key.
+                let enabled = match packaged::startup_enabled() {
+                    Some(on) => Ok(on),
+                    None => handle.autolaunch().is_enabled(),
+                };
+                if let Ok(on) = enabled {
                     if on != settings.launch_at_startup {
                         let mut synced = settings.clone();
                         synced.launch_at_startup = on;
@@ -324,6 +333,8 @@ pub fn run() {
             commands::proxy_test,
             commands::network_adapters,
             commands::qr_svg,
+            commands::share_to_phone,
+            commands::stop_phone_share,
             commands::remote_status,
             commands::remote_new_password,
             commands::login_test,

@@ -1,10 +1,14 @@
-// Owner: settings-network agent. Section: transfer (speed limit, away, battery).
+// Owner: settings-network agent. Section: transfer (speed limit, away, battery, data use).
+import { Typography } from '@mui/material';
 import { t } from '../../lib/i18n';
+import { bytes } from '../../lib/format';
+import { useApp } from '../../lib/store';
 import { NumberField, Row, Section, Toggle, useSettings } from './kit';
 import { DayPicker, TimeField } from './Scheduler';
 
 export function TransferSettings() {
   const s = useSettings();
+  const month = useApp((x) => x.stats?.monthBytes ?? 0);
   if (!s) return null;
   return (
     <>
@@ -33,6 +37,27 @@ export function TransferSettings() {
         label={t('Pause downloads on battery')}
         help={t('When a laptop is unplugged, running and queued downloads pause, and they continue by themselves when it is plugged in again.')}
       />
+    </Section>
+
+    <Section
+      title={t('Data use')}
+      description={t('For mobile data, a phone hotspot or a line with a monthly quota. Downloads you resume yourself are not stopped again.')}
+    >
+      <Toggle
+        k="pauseOnMetered"
+        label={t('Pause downloads on a metered connection')}
+        help={t('Windows marks mobile data and phone hotspots as metered (Settings → Network). Downloads pause when you switch to one and continue on a normal connection.')}
+      />
+      <Row
+        label={t('Monthly download limit (GB)')}
+        help={t('Downloads pause when this much was downloaded in a calendar month and continue in the next month. 0 = no limit. Counted by Segirt only, close but not byte exact.')}
+        htmlFor="set-dataCapGb"
+      >
+        <NumberField k="dataCapGb" min={0} max={100_000} width={140} suffix="GB" />
+      </Row>
+      <Typography variant="caption" color="text.secondary" component="p" className="tabular-nums" sx={{ mt: 1 }}>
+        {t('Downloaded this month: {size}', { size: bytes(month) })}
+      </Typography>
     </Section>
 
     <Section

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Segirt sağ tık</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  .file { font-size:26px; font-weight:600; color:#f4f4f5; }
+  .list { margin-top:22px; width:560px; }
+  .row { display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid #2f2f36; font-size:17px; color:#d4d4d8; }
+  .row .ic { width:34px; height:34px; border-radius:8px; background:#2f2f36; }
+  .row a { color:#7dd3fc; text-decoration:underline; }
+  .row small { margin-left:auto; color:#71717a; font-size:15px; }
+  .menu { position:absolute; left:300px; top:190px; width:330px; background:#2a2a30; border:1px solid #3f3f46; border-radius:10px; box-shadow:0 18px 40px rgb(0 0 0 / .6); padding:6px; font-size:15px; color:#e4e4e7; }
+  .menu div { padding:9px 14px; border-radius:6px; }
+  .menu .hot { background:#134e4a; color:#fff; display:flex; align-items:center; gap:10px; }
+  .menu .hot img { width:18px; height:18px; }
+  .menu hr { border:0; border-top:1px solid #3f3f46; margin:4px 0; }
+  .toast { position:absolute; right:84px; bottom:84px; width:360px; background:#27272c; border:1px solid #3f3f46; border-radius:12px; padding:14px 16px; box-shadow:0 18px 40px rgb(0 0 0 / .5); display:flex; gap:12px; align-items:center; }
+  .toast img { width:40px; height:40px; border-radius:9px; }
+  .toast strong { display:block; font-size:15px; color:#f4f4f5; }
+  .toast span { font-size:13px; color:#a1a1aa; }
+</style></head>
+<body><div class="stage">
+  <div class="browser"><div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">dosyalar.example/indirmeler</span><span class="ext"><img src="../../../extension/icons/icon32.png" alt=""></span></div>
+    <div class="page"><div class="file">Sürümler</div>
+      <div class="list">
+        <div class="row"><span class="ic"></span><a>rapor-2026.pdf</a><small>4,2 MB</small></div>
+        <div class="row"><span class="ic"></span><a>kurulum-paketi.zip</a><small>1,8 GB</small></div>
+        <div class="row"><span class="ic"></span><a>sunum-videosu.mp4</a><small>640 MB</small></div>
+      </div>
+      <div class="menu"><div>Bağlantıyı yeni sekmede aç</div><div>Bağlantı adresini kopyala</div><hr><div class="hot"><img src="../../../extension/icons/icon32.png" alt="">Segirt ile indir</div><hr><div>İncele</div></div>
+    </div></div>
+  <div class="caption">Sağ tıklayın, <b>Segirt</b> ile indirin</div>
+  <div class="toast"><img src="../../../src-tauri/icons/128x128.png" alt=""><div><strong>Segirt'e gönderildi</strong><span>kurulum-paketi.zip kuyruğa eklendi</span></div></div>
+</div></body></html>

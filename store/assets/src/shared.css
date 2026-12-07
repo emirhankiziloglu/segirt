@@ -1,0 +1,19 @@
+/* Shared look for the store compositions. Colours come from branding/segirt-mark.svg. */
+:root { --ink:#18181b; --teal:#2dd4bf; --paper:#f4f4f5; --line:#3f3f46; }
+* { box-sizing:border-box; margin:0; }
+html, body { width:100%; height:100%; overflow:hidden; font-family:"Segoe UI", system-ui, sans-serif; }
+.stage { position:relative; width:100%; height:100%; background:linear-gradient(135deg,#0f1f24,#18181b 60%); color:#e4e4e7; }
+.browser { position:absolute; left:48px; top:56px; right:48px; bottom:56px; border-radius:14px; background:#1f1f23; box-shadow:0 30px 80px rgb(0 0 0 / .55); overflow:hidden; border:1px solid #2f2f36; }
+.bar { height:46px; background:#27272c; display:flex; align-items:center; gap:10px; padding:0 14px; border-bottom:1px solid #34343b; }
+.dots i { display:inline-block; width:11px; height:11px; border-radius:50%; background:#52525b; margin-right:6px; }
+.url { flex:1; height:28px; border-radius:14px; background:#18181b; color:#a1a1aa; font-size:13px; line-height:28px; padding:0 14px; }
+.ext { width:26px; height:26px; border-radius:6px; background:#18181b; display:grid; place-items:center; }
+.ext img { width:18px; height:18px; }
+.page { position:absolute; inset:46px 0 0 0; padding:28px 36px; }
+.player { width:640px; height:360px; border-radius:12px; background:linear-gradient(135deg,#134e4a,#0f172a); position:relative; overflow:hidden; }
+.player::after { content:""; position:absolute; left:50%; top:50%; width:0; height:0; margin:-28px 0 0 -18px; border-left:50px solid #ffffffcc; border-top:28px solid transparent; border-bottom:28px solid transparent; }
+.title { margin-top:18px; font-size:22px; font-weight:600; color:#f4f4f5; }
+.sub { margin-top:6px; font-size:14px; color:#a1a1aa; }
+.line { height:12px; border-radius:6px; background:#2f2f36; margin-top:12px; }
+.caption { position:absolute; left:84px; bottom:84px; font-size:30px; font-weight:600; color:#f4f4f5; max-width:540px; line-height:1.25; }
+.caption b { color:var(--teal); }

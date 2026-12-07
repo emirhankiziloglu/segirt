@@ -35,6 +35,17 @@ import type {
   Notice
 } from '../types';
 
+/** A finished download shared on the local network for a phone. */
+export interface PhoneShare {
+  url: string;
+  name: string;
+  size: number;
+  /** Unix ms when the link stops working. */
+  expiresAt: number;
+  /** QR code for `url`, as SVG markup made by the backend. */
+  qr: string;
+}
+
 export const api = {
   bootstrap: () => invoke<Bootstrap>('get_bootstrap'),
   downloads: () => invoke<Download[]>('get_downloads'),
@@ -63,6 +74,8 @@ export const api = {
   remoteNewPassword: () => invoke<string>('remote_new_password'),
   loginTest: (login: SiteLogin) => invoke<number>('login_test', { login }),
   qrSvg: (text: string) => invoke<string>('qr_svg', { text }),
+  shareToPhone: (id: string) => invoke<PhoneShare>('share_to_phone', { id }),
+  stopPhoneShare: () => invoke<void>('stop_phone_share'),
   networkAdapters: () => invoke<{ name: string; ip: string }[]>('network_adapters'),
   dnsTest: (targets: { id: string; servers: string }[]) => invoke<DnsTestResult[]>('dns_test', { targets }),
   proxyTest: (settings: Settings) => invoke<{ ms: number; ip: string | null; country: string | null }>('proxy_test', { settings }),

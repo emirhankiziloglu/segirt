@@ -18,6 +18,7 @@ import {
   Typography
 } from '@mui/material';
 import { Archive, Globe } from 'lucide-react';
+import { PhoneShareDialog } from './PhoneShareDialog';
 import { api, errorText } from '../../lib/api';
 import { t, tc } from '../../lib/i18n';
 import { bytes, hostOf } from '../../lib/format';
@@ -392,6 +393,7 @@ export function DownloadDialogs() {
       <LoginDialog />
       <PasswordDialog />
       <VirusTotalDialog />
+      <PhoneShareDialog />
     </>
   );
 }

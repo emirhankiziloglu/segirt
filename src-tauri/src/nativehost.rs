@@ -5,7 +5,12 @@ use std::process::{Command, Stdio};
 use serde_json::{json, Value};
 
 pub const HOST_NAME: &str = "com.segirt.downloadmanager";
+/// Unpacked / sideloaded extension (the manifest `key` pins this ID).
 pub const CHROMIUM_ID: &str = "afjdfgobmpjmokondhhiekhkpnniidfa";
+/// ID the Chrome Web Store assigns after the first upload. Empty until then; empty entries are skipped.
+pub const CHROME_STORE_ID: &str = "";
+/// ID Microsoft Edge Add-ons assigns after the first upload. Empty until then; empty entries are skipped.
+pub const EDGE_STORE_ID: &str = "";
 pub const FIREFOX_ID: &str = "segirt@segirt.app";
 
 pub fn is_invocation(args: &[String]) -> bool {
@@ -58,6 +63,13 @@ fn app_path() -> Option<PathBuf> {
 }
 
 fn host_path(_data_dir: &Path) -> Option<PathBuf> {
+    // Packaged (MSIX) apps live in a protected WindowsApps folder that browsers cannot launch
+    // from; they start the app through the App Execution Alias declared in the manifest.
+    if crate::packaged::is_packaged() {
+        if let Some(alias) = crate::packaged::host_alias() {
+            return Some(alias);
+        }
+    }
     app_path()
 }
 
@@ -110,8 +122,34 @@ fn launch() -> bool {
     }
 }
 
+/// Extension IDs shipped by Segirt itself (unpacked, Chrome Web Store, Edge Add-ons), without empty entries.
+fn bundled_ids(ids: &[&str]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for id in ids.iter().map(|i| i.trim()).filter(|i| !i.is_empty()) {
+        if !out.iter().any(|o| o == id) {
+            out.push(id.to_string());
+        }
+    }
+    out
+}
+
+fn known_ids() -> Vec<String> {
+    bundled_ids(&[CHROMIUM_ID, CHROME_STORE_ID, EDGE_STORE_ID])
+}
+
+/// `chrome-extension://<id>` (no trailing slash) for every bundled extension ID.
+pub fn known_origins() -> Vec<String> {
+    known_ids()
+        .into_iter()
+        .map(|id| format!("chrome-extension://{id}"))
+        .collect()
+}
+
 fn chromium_origins(trusted: &[String]) -> Vec<String> {
-    let mut out = vec![format!("chrome-extension://{CHROMIUM_ID}/")];
+    let mut out: Vec<String> = known_ids()
+        .into_iter()
+        .map(|id| format!("chrome-extension://{id}/"))
+        .collect();
     for o in trusted {
         if let Some(id) = o.strip_prefix("chrome-extension://") {
             let id = id.trim_end_matches('/');
@@ -378,6 +416,34 @@ mod tests {
         write_message(&mut buf, &json!({ "action": "launch" })).unwrap();
         let back = read_message(&mut buf.as_slice()).unwrap();
         assert_eq!(back["action"], "launch");
+    }
+
+    #[test]
+    fn bundled_ids_skip_empty_and_duplicates() {
+        assert_eq!(bundled_ids(&["abc", "", "  ", "abc", "def"]), vec!["abc", "def"]);
+        assert!(bundled_ids(&["", ""]).is_empty());
+        // Store IDs are still unset: only the unpacked ID is allowed.
+        if CHROME_STORE_ID.is_empty() && EDGE_STORE_ID.is_empty() {
+            assert_eq!(known_ids(), vec![CHROMIUM_ID.to_string()]);
+        }
+    }
+
+    #[test]
+    fn manifest_allows_every_known_origin() {
+        let (chromium, _) = manifests(Path::new("segirt.exe"), &["chrome-extension://storeid/".into()]);
+        let v: Value = serde_json::from_str(&chromium).unwrap();
+        let origins: Vec<&str> = v["allowed_origins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        for id in known_ids() {
+            assert!(origins.contains(&format!("chrome-extension://{id}/").as_str()));
+        }
+        assert!(origins.contains(&"chrome-extension://storeid/"));
+        assert!(origins.iter().all(|o| o.starts_with("chrome-extension://") && o.ends_with('/')));
+        assert!(!origins.contains(&"chrome-extension:///"));
     }
 
     #[test]

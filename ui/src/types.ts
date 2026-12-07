@@ -274,6 +274,8 @@ export interface Settings {
   speedLimit: number;
   fullSpeedWhenAway: boolean;
   pauseOnBattery: boolean;
+  pauseOnMetered: boolean;
+  dataCapGb: number;
   awayMinutes: number;
   retries: number;
   userAgent: string;
@@ -668,6 +670,10 @@ export interface GlobalStats {
   torrent: SessionStatus | null;
   altSpeed: boolean;
   away?: boolean;
+  /** Bytes downloaded this month (approximate), for the monthly limit. */
+  monthBytes?: number;
+  /** Windows reports the connection as metered. */
+  metered?: boolean;
 }
 
 export interface ToolStatus {

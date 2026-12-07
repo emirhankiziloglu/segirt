@@ -170,7 +170,7 @@ export function AddDialog({ request, open, onClose }: { request: AddRequest | nu
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth aria-labelledby="add-title">
       <DialogTitle id="add-title">{t('New Task')}</DialogTitle>
-      <DialogContent sx={{ pt: '12px !important' }}>
+      <DialogContent sx={{ pt: '12px !important', pb: 0 }}>
         <Flex>
           {open && (
             <AddForm

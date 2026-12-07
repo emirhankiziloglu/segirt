@@ -45,6 +45,7 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Tags,
   Trash2,
   X,
@@ -57,6 +58,7 @@ import { bytes, duration, hostOf, percent, percentText, speed } from '../lib/for
 import { categoryInfo, priorityLabel } from '../lib/model';
 import { openSettings, run, toast, useApp } from '../lib/store';
 import { IconBox, StatusBadge } from './common';
+import { sendToPhone } from './details/PhoneShareDialog';
 import { Flex } from './Flex';
 import {
   SPEED_PRESETS,
@@ -611,6 +613,12 @@ const Row = memo(function Row({
               <FolderOpen size={16} />
               <ListItemText>{t('Show in folder')}</ListItemText>
             </MenuItem>,
+            d.status === 'completed' && d.kind !== 'torrent' && (
+              <MenuItem key="phone" onClick={() => (close(), sendToPhone(d.id))}>
+                <Smartphone size={16} />
+                <ListItemText>{t('Send to phone')}</ListItemText>
+              </MenuItem>
+            ),
             <MenuItem key="copy" onClick={() => (close(), copyText(d.url, t('Link copied')))}>
               <Copy size={16} />
               <ListItemText>{t('Copy link')}</ListItemText>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segirt Gizlilik Politikası / Privacy Policy</title>
+<style>
+  :root { --bg:#fff; --fg:#18181b; --muted:#52525b; --line:#e4e4e7; --accent:#0f766e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#18181b; --fg:#f4f4f5; --muted:#a1a1aa; --line:#3f3f46; --accent:#2dd4bf; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:46rem; margin:0 auto; padding:1.5rem 1rem 4rem; }
+  h1 { font-size:1.6rem; margin:1.5rem 0 .25rem; }
+  h2 { font-size:1.15rem; margin:2rem 0 .5rem; }
+  p, li { color:var(--fg); }
+  .meta, nav { color:var(--muted); font-size:.9rem; }
+  nav a { margin-right:1rem; }
+  a { color:var(--accent); }
+  section { border-top:1px solid var(--line); margin-top:2.5rem; padding-top:.5rem; }
+  code { font-size:.9em; background:color-mix(in srgb, var(--fg) 8%, transparent); padding:.05rem .3rem; border-radius:4px; }
+  table { border-collapse:collapse; width:100%; font-size:.95rem; }
+  th, td { text-align:left; border-bottom:1px solid var(--line); padding:.4rem .5rem; vertical-align:top; }
+</style>
+</head>
+<body>
+<main>
+<nav><a href="#tr">Türkçe</a><a href="#en">English</a></nav>
+
+<section id="tr" lang="tr">
+<h1>Segirt Gizlilik Politikası</h1>
+<p class="meta">Son güncelleme: 7 Aralık 2026. Geçerli olduğu ürünler: Segirt Windows uygulaması (sürüm 1.1.0 ve sonrası) ve Segirt tarayıcı uzantısı (Chrome, Edge, Firefox).</p>
+
+<h2>Kısaca</h2>
+<p>Segirt'in sunucusu, kullanıcı hesabı, reklamı, analitiği veya telemetrisi yoktur. Verilerinizi toplamayız, satmayız ve üçüncü taraflarla paylaşmayız. Tarayıcı uzantısı, indirmek istediğiniz adresi aynı bilgisayardaki Segirt uygulamasına iletir ve başka hiçbir yere göndermez.</p>
+
+<h2>Tarayıcı uzantısı hangi veriyi işler?</h2>
+<table>
+<thead><tr><th>Veri</th><th>Neden</th><th>Nereye gider</th></tr></thead>
+<tbody>
+<tr><td>İndirme adresi</td><td>Dosyayı Segirt'in indirmesi için</td><td>Yalnızca bu bilgisayardaki Segirt uygulaması (<code>127.0.0.1</code>)</td></tr>
+<tr><td>İndirilen sitenin çerezleri (ayar açıksa)</td><td>Oturum isteyen dosyaları indirmek için</td><td>Yalnızca <code>127.0.0.1</code>. Uzantı çerezleri saklamaz</td></tr>
+<tr><td>Yönlendiren sayfanın adresi ve başlığı</td><td>Siteler bunu istediği için ve dosya adı için</td><td>Yalnızca <code>127.0.0.1</code></td></tr>
+<tr><td>Ayarlar (port, istisnalar, görünüm)</td><td>Tercihlerinizi hatırlamak için</td><td>Tarayıcının yerel depolama alanı. Eşitlenmez, bize ulaşmaz</td></tr>
+</tbody>
+</table>
+<p>Uzantı, sayfadaki video ve ses akışlarını algılamak için ağ yanıt başlıklarına bakar (yalnızca okuma). Bu bilgi bellekte kalır ve siz bir indirme başlatmadıkça hiçbir yere gönderilmez.</p>
+<p><strong>Tek dış istek:</strong> YouTube, Vimeo, TikTok, SoundCloud, Dailymotion, Reddit ve X sayfalarında uzantı, video başlığını göstermek için o sitenin kendi oEmbed adresine çerezsiz bir istek yapar. Bu istek, zaten açtığınız video adresini o sitenin kendisine iletir, başka bir sunucuya gitmez.</p>
+<p>Bir tarayıcı ilk kez bağlandığında Segirt penceresinde onayınız istenir. Onaylamadığınız tarayıcı indirme ekleyemez. Onayı Segirt ayarlarından kaldırabilirsiniz.</p>
+
+<h2>Segirt uygulaması</h2>
+<p>Uygulama, seçtiğiniz dosyayı doğrudan o dosyanın sunucusundan indirir. Ayarlarınız, indirme listeniz ve geçmişiniz yalnızca bilgisayarınızda, uygulama veri klasöründe tutulur. İsteğe bağlı özellikleri siz açtığınızda uygulama ilgili hizmete bağlanır: video indirme bileşenlerini (yt-dlp, ffmpeg) GitHub gibi kaynaklardan indirmek, kendi VirusTotal anahtarınızı girerseniz dosya özetini VirusTotal'a sormak, torrent ve magnet indirmelerinde eş bilgisayarlarla bağlantı kurmak. Bunlar sizin başlattığınız işlemlerdir ve ilgili hizmetin kendi gizlilik koşulları geçerlidir.</p>
+
+<h2>Çocuklar</h2>
+<p>Segirt, çocuklara yönelik değildir ve çocuklardan bilerek veri toplamaz.</p>
+
+<h2>Veri saklama ve silme</h2>
+<p>Uzantı verileri tarayıcı uzantıyı kaldırdığınızda silinir. Uygulama verileri Segirt'i kaldırdığınızda silinmez. Veri klasörünü (<code>%APPDATA%\com.segirt.downloadmanager</code>, portatif sürümde program yanındaki <code>data</code> klasörü) silerek kaldırabilirsiniz.</p>
+
+<h2>Değişiklikler ve iletişim</h2>
+<p>Bu politika değişirse bu sayfa güncellenir ve tarih değişir. Sorular için: <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a> veya <a href="https://emirhankiziloglu.com/segirt">https://emirhankiziloglu.com/segirt</a>.</p>
+</section>
+
+<section id="en" lang="en">
+<h1>Segirt Privacy Policy</h1>
+<p class="meta">Last updated: December 7, 2026. Applies to: the Segirt Windows app (version 1.1.0 and later) and the Segirt browser extension (Chrome, Edge, Firefox).</p>
+
+<h2>In short</h2>
+<p>Segirt has no server, user account, ads, analytics or telemetry. We do not collect, sell or share your data with third parties. The browser extension passes the address you want to download to the Segirt app on the same computer and sends it nowhere else.</p>
+
+<h2>What the browser extension handles</h2>
+<table>
+<thead><tr><th>Data</th><th>Why</th><th>Where it goes</th></tr></thead>
+<tbody>
+<tr><td>Download address</td><td>So Segirt can download the file</td><td>Only the Segirt app on this computer (<code>127.0.0.1</code>)</td></tr>
+<tr><td>Cookies of the download's site (if the setting is on)</td><td>To download files that need a login</td><td>Only <code>127.0.0.1</code>. The extension does not store cookies</td></tr>
+<tr><td>Address and title of the referring page</td><td>Because sites require it, and for the file name</td><td>Only <code>127.0.0.1</code></td></tr>
+<tr><td>Settings (port, exceptions, appearance)</td><td>To remember your preferences</td><td>The browser's local storage. Not synced, never reaches us</td></tr>
+</tbody>
+</table>
+<p>To detect video and audio streams on a page, the extension reads network response headers (read-only). This stays in memory and is not sent anywhere unless you start a download.</p>
+<p><strong>The one outside request:</strong> on YouTube, Vimeo, TikTok, SoundCloud, Dailymotion, Reddit and X pages the extension makes a cookie-less request to that site's own oEmbed address to show the video title. It sends the video address you already opened to that same site, and to no other server.</p>
+<p>The first time a browser connects, Segirt asks for your approval in its own window. A browser you did not approve cannot add downloads. You can remove the approval in Segirt's settings.</p>
+
+<h2>The Segirt app</h2>
+<p>The app downloads the file you chose directly from that file's server. Your settings, download list and history stay on your computer, in the app data folder. When you turn on optional features the app contacts the relevant service: downloading the video components (yt-dlp, ffmpeg) from sources such as GitHub, asking VirusTotal about a file's hash if you enter your own VirusTotal key, and connecting to peers for torrent and magnet downloads. You start these actions, and the privacy terms of those services apply.</p>
+
+<h2>Children</h2>
+<p>Segirt is not directed at children and does not knowingly collect data from children.</p>
+
+<h2>Retention and deletion</h2>
+<p>Extension data is removed when you remove the extension from the browser. App data is not deleted when you uninstall Segirt. You can delete the data folder (<code>%APPDATA%\com.segirt.downloadmanager</code>, or the <code>data</code> folder next to the program in the portable version).</p>
+
+<h2>Changes and contact</h2>
+<p>If this policy changes, this page and its date are updated. Questions: <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a> or <a href="https://emirhankiziloglu.com/segirt">https://emirhankiziloglu.com/segirt</a>.</p>
+</section>
+</main>
+</body>
+</html>

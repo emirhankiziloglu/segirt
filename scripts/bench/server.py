@@ -28,6 +28,9 @@ bucket = {"tokens": 0.0, "at": 0.0}
 active = [0]
 
 
+line = {"due": 0.0}
+
+
 def build_payload(size):
     # Deterministic, incompressible-looking data: SHA-256 counter stream.
     out = bytearray()
@@ -145,6 +148,14 @@ class Handler(BaseHTTPRequestHandler):
                     ahead = sent / srv.rate - (time.perf_counter() - t0)
                     if ahead > 0:
                         time.sleep(ahead)
+                if srv.line:
+                    # Shared line: every connection draws from one budget, like a home line or
+                    # a server that gives one connection all of its bandwidth.
+                    with lock:
+                        line["due"] = max(line["due"], time.perf_counter()) + n / srv.line
+                        wait = line["due"] - time.perf_counter()
+                    if wait > 0:
+                        time.sleep(wait)
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             pass
         finally:
@@ -160,6 +171,7 @@ def main():
     ap.add_argument("--latency-ms", type=int, default=40)
     ap.add_argument("--req-rate", type=float, default=0, help="allowed requests per second, 0 = no limit")
     ap.add_argument("--req-burst", type=float, default=2)
+    ap.add_argument("--line-kib", type=int, default=0, help="total for all connections together, 0 = unlimited")
     a = ap.parse_args()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
     srv.daemon_threads = True
@@ -169,6 +181,7 @@ def main():
     srv.rate = a.rate_kib * 1024
     srv.latency = a.latency_ms / 1000
     srv.req_rate = a.req_rate
+    srv.line = a.line_kib * 1024
     srv.req_burst = a.req_burst
     bucket["tokens"] = a.req_burst
     bucket["at"] = time.perf_counter()

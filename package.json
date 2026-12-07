@@ -16,7 +16,10 @@
     "check": "node scripts/extension-builds.mjs && cargo clippy --manifest-path src-tauri/Cargo.toml && npm --prefix ui run check && node scripts/ui-i18n-check.mjs",
     "check:i18n": "node scripts/ui-i18n-check.mjs",
     "icons": "tauri icon branding/segirt-icon.png -o src-tauri/icons",
-    "package:extension": "node scripts/package-extension.mjs"
+    "package:extension": "node scripts/package-extension.mjs",
+    "store:extensions": "node scripts/store-packages.mjs",
+    "store:assets": "node scripts/store-assets.mjs",
+    "store:msix": "node scripts/build-msix.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "~2.12.6"

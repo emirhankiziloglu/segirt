@@ -190,6 +190,10 @@ pub struct GlobalStats {
     pub torrent: Option<crate::torrent::SessionStatus>,
     pub alt_speed: bool,
     pub away: bool,
+    /// Bytes downloaded this month, for the monthly limit.
+    pub month_bytes: u64,
+    /// Windows reports the connection as metered.
+    pub metered: bool,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -221,6 +225,10 @@ pub struct Manager {
     torrent_error: Mutex<Option<String>>,
     pending: Mutex<Vec<Pending>>,
     pub history: crate::extras::History,
+    /// Connection counts servers accepted after refusing more, so the next download starts there.
+    host_limits: crate::hostlimits::HostLimits,
+    /// What was downloaded this month, for the monthly data limit.
+    pub usage: crate::datacap::DataUsage,
     pub uninstall_requests: Mutex<std::collections::HashSet<String>>,
     pub pair_asked: Mutex<std::collections::HashSet<String>>,
     torrent_stalled: Mutex<std::collections::HashMap<String, Instant>>,
@@ -556,6 +564,8 @@ impl Manager {
         let api_client = build_api_client();
         let tools = Tools::new(paths.tools.clone(), api_client.clone());
         let history = crate::extras::History::open(&paths.data);
+        let host_limits = crate::hostlimits::HostLimits::load(paths.data.join("host-limits.json"));
+        let usage = crate::datacap::DataUsage::load(paths.data.join("data-usage.json"));
         crate::media::set_proxy(settings.media_proxy());
         crate::media::set_source_address(settings.bind_ip());
         crate::net::set_bind(settings.bind_ip());
@@ -576,6 +586,8 @@ impl Manager {
             torrent_error: Mutex::new(None),
             pending: Mutex::new(Vec::new()),
             history,
+            host_limits,
+            usage,
             uninstall_requests: Mutex::new(std::collections::HashSet::new()),
             pair_asked: Mutex::new(std::collections::HashSet::new()),
             torrent_stalled: Mutex::new(std::collections::HashMap::new()),
@@ -623,12 +635,14 @@ impl Manager {
         crate::net::set_bind(new.bind_ip());
         if old.launch_at_startup != new.launch_at_startup {
             use tauri_plugin_autostart::ManagerExt;
-            let auto = self.app.autolaunch();
-            let _ = if new.launch_at_startup {
-                auto.enable()
-            } else {
-                auto.disable()
-            };
+            if crate::packaged::set_startup(new.launch_at_startup).is_none() {
+                let auto = self.app.autolaunch();
+                let _ = if new.launch_at_startup {
+                    auto.enable()
+                } else {
+                    auto.disable()
+                };
+            }
         }
         if old.trusted_extensions != new.trusted_extensions {
             let data = self.paths.data.clone();
@@ -2620,9 +2634,14 @@ impl Manager {
         let exception = settings.server_connections(&rec.url);
         let wanted = exception.unwrap_or(rec.threads);
         let mut threads = site_cap.map_or(wanted, |m| wanted.min(m).max(1));
+        // A server that refused connections recently starts at what it accepted then.
+        let learned = (site_cap.is_none() && exception.is_none())
+            .then(|| self.host_limits.get(&probe.final_url).or_else(|| self.host_limits.get(&rec.url)))
+            .flatten();
         let growing =
             settings.auto_connections && site_cap.is_none() && exception.is_none() && threads > 1;
         if growing
+            && learned.is_none()
             && settings.fast_start_big_files
             && probe.resumable
             && rec.threads == settings.threads
@@ -2636,9 +2655,14 @@ impl Manager {
                 settings.fast_start_min_mb as u64 * 1024 * 1024,
             );
         }
+        if learned.is_some() {
+            threads = crate::hostlimits::start_with(threads, learned);
+            tracing::info!("{}: starting with {threads} connections, the most this server accepted recently", rec.name);
+        }
         let progress = Progress::new(probe.total, &segments, threads);
         if growing {
-            progress.allow_growth(engine::GROW_CAP.max(threads));
+            // Growing past a learned limit only collects refusals again.
+            progress.allow_growth(learned.unwrap_or(engine::GROW_CAP.max(threads)));
         }
         self.with_entry(id, |e| {
             e.rec.total = probe.total;
@@ -2676,6 +2700,7 @@ impl Manager {
             window: None,
         });
         let done = engine::run(job).await;
+        self.host_limits.learn(&probe.final_url, progress.accepted_after_refusals());
         self.with_entry(id, |e| {
             e.rec.segments = progress.segments();
             e.rec.downloaded = progress.downloaded();
@@ -2709,10 +2734,13 @@ impl Manager {
     }
 
     pub async fn verify_hash(&self, id: &str, path: &Path) {
-        let (expected, ask) = match self.with_entry(id, |e| e.rec.sha256_expected.clone()) {
+        let (mut expected, ask) = match self.with_entry(id, |e| e.rec.sha256_expected.clone()) {
             Some(exp) => (exp, self.settings.read().ask_sha256),
             None => return,
         };
+        if expected.is_none() {
+            expected = self.sidecar_hash(id, path).await;
+        }
         if expected.is_none() && !ask {
             return;
         }
@@ -2758,6 +2786,24 @@ impl Manager {
             self.notify(Some(id), k, &body);
         }
         self.mark_dirty();
+    }
+
+    /// A published SHA-256 next to the file (`file.iso.sha256`, `SHA256SUMS`, …), looked up after a
+    /// download that had none, so installers and disk images get checked without anyone pasting a
+    /// hash. Small files are skipped: they rarely have one and each lookup costs a few requests.
+    async fn sidecar_hash(&self, id: &str, path: &Path) -> Option<String> {
+        const SIDECAR_MIN: u64 = 5 * 1024 * 1024;
+        if !self.settings.read().auto_detect_sha256 {
+            return None;
+        }
+        let rec = self.record(id).ok()?;
+        if rec.kind != Kind::Http || std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) < SIDECAR_MIN {
+            return None;
+        }
+        let (hash, source) = find_sha256(&self.api_client, &rec.url, Some(&rec.name)).await?;
+        tracing::info!("{}: found its SHA-256 at {source}", rec.name);
+        self.with_entry(id, |e| e.rec.sha256_expected = Some(hash.clone()));
+        Some(hash)
     }
 
     pub async fn set_expected_hash(self: &Arc<Self>, id: &str, hash: Option<String>) -> Result<()> {
@@ -4181,6 +4227,11 @@ impl Manager {
             }
             self.automation_tick(ticks);
             let stats = self.compute_global();
+            // Half a second of download, counted for the monthly limit.
+            self.usage.add(stats.download_speed / 2);
+            if ticks % 120 == 0 {
+                self.usage.save_if_changed();
+            }
             let any_active = stats.active > 0 || stats.download_speed > 0 || stats.upload_speed > 0;
             if self.dirty.swap(false, Ordering::Relaxed) || any_active {
                 self.emit_now();
@@ -4284,6 +4335,8 @@ impl Manager {
             torrent,
             alt_speed: self.alt_active(),
             away: self.lifting_limits(),
+            month_bytes: self.usage.month_bytes(),
+            metered: automation::metered_now(),
         };
         *self.last_global.lock() = stats.clone();
         stats
@@ -4583,6 +4636,7 @@ impl Manager {
     }
 
     pub async fn shutdown(&self) {
+        self.usage.save_if_changed();
         let runs: Vec<CancellationToken> = self
             .entries
             .lock()

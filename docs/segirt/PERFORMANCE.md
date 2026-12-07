@@ -148,6 +148,22 @@ Varsayılanda fark yok. 16 sabitte 0,27 sn'lik fark tekrarlar arasındaki oynama
 
 Bu sunucuda paralel indirme eskisine göre yaklaşık 13 kat hızlandı. Sunucu tek bağlantıya tam hız verdiği için tek akış hâlâ en hızlısı. Bekleme koymadan yapılan ilk turda (`bench/internet-takeover.json`) yeni varsayılan 5,4 sn sürdü. O turdaki üç çalışma ise, aria2 dahil, sunucu IP'yi geçici olarak engellediği için ilk istekte başarısız oldu. Bu başarısızlıklar motordan değil, sunucudan kaynaklanıyor.
 
+## 7. Ölçülü geri kazanma denemesi ve sunucu sınırını hatırlama (2026-12-07)
+
+Denenen kural: 429 sonrası geri alınan bağlantı, indirmeyi en az %10 hızlandırmazsa bırakılır. Amaç, tek bağlantının hattı doldurduğu durumda (Hetzner'de tek bağlantının paralelden hızlı çıkması) fazladan istek açmamaktı. Yerel üç senaryoda, iki tekrar, eski ve yeni sürüm karşılaştırıldı (`docs/segirt/bench/gain-*.json`):
+
+| Senaryo | Eski (varsayılan) | Yeni (varsayılan) | aria2 -x16 |
+|---|---|---|---|
+| İstek hızı sınırlı (64 MiB, 2 istek/sn) | 9,45 / 8,51 sn | 9,80 / 9,79 sn | 5,86 / 5,75 sn |
+| Paylaşılan hat (128 MiB, toplam 20 MiB/sn) | 6,88 / 8,10 sn | 7,99 / 7,75 sn | 6,64 / 6,75 sn |
+| Normal (128 MiB, bağlantı başına 4 MiB/sn) | 2,74 / 3,02 sn | 2,73 / 2,93 sn | 2,73 / 2,69 sn |
+
+Kural hiçbir senaryoda hızlandırmadı, istek sınırlı sunucuda yavaşlattı. Geri alındı. Paylaşılan hat senaryosu (`--line-kib`) Hetzner'deki farkı yeniden üretmedi.
+
+Açık konu: istek hızı sınırlı sunucuda aria2 hâlâ belirgin şekilde önde (5,8 sn'ye karşı 8,5–9,8 sn). Segirt reddedilen bağlantıyı geri almak için bekleme süresini her retle ikiye katlıyor; aria2 küçük parçalarla daha sık deniyor.
+
+Sunucu sınırını hatırlama: bir sunucu fazla bağlantıyı reddettiyse, sonunda kabul ettiği bağlantı sayısı `host-limits.json` içinde bir hafta saklanır. Aynı sunucudan bir sonraki indirme hızlı başlangıç (16 bağlantı) yerine bu sayıyla başlar ve bunun üstüne büyümez. Böylece her indirmenin başındaki ret dalgası tekrarlanmaz. Bu davranış birim testleriyle doğrulandı. Benchmark aracı yönetici katmanını kullanmadığı için ayrıca ölçülmedi.
+
 ## Tekrarlamak için
 
 ```bash

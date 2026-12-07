@@ -64,6 +64,10 @@ pub struct Settings {
     pub speed_limit: u64,
     pub full_speed_when_away: bool,
     pub pause_on_battery: bool,
+    /// Pause downloads while Windows reports a metered connection (phone hotspot, mobile data).
+    pub pause_on_metered: bool,
+    /// Monthly download limit in GB; downloads pause when it is used up. 0 = no limit.
+    pub data_cap_gb: u32,
     pub away_minutes: u32,
     pub retries: u32,
     pub user_agent: String,
@@ -317,6 +321,8 @@ impl Default for Settings {
             speed_limit: 0,
             full_speed_when_away: false,
             pause_on_battery: false,
+            pause_on_metered: false,
+            data_cap_gb: 0,
             away_minutes: 5,
             retries: 6,
             user_agent: DEFAULT_USER_AGENT.into(),

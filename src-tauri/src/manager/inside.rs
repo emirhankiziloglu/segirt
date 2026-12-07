@@ -201,7 +201,7 @@ impl Manager {
         };
         let threads = match settings.site_limit(&rec.url) {
             Some(l) if l.max_connections > 0 => rec.threads.min(l.max_connections).max(1),
-            _ => rec.threads,
+            _ => crate::hostlimits::start_with(rec.threads, self.host_limits.get(&rec.url)),
         };
         let progress = Progress::new(Some(entry.fetch), &segments, threads);
         self.with_entry(id, |e| {

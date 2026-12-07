@@ -215,6 +215,11 @@ impl Progress {
         );
     }
 
+    /// How many connections the site took after refusing more; `None` when it refused none.
+    pub fn accepted_after_refusals(&self) -> Option<u32> {
+        (self.refusals.load(Ordering::Relaxed) > 0).then(|| self.target.load(Ordering::Relaxed).max(1))
+    }
+
     pub fn allow_growth(&self, up_to: u32) {
         self.ceiling
             .store(up_to.min(crate::settings::MAX_THREADS), Ordering::Relaxed);

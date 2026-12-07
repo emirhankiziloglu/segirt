@@ -3,7 +3,7 @@ import {
   Alert,
   Box,
   Button,
-  Divider,
+  Chip,
   Drawer,
   IconButton,
   LinearProgress,
@@ -20,7 +20,8 @@ import {
   Tooltip,
   Typography
 } from '@mui/material';
-import { Copy, ExternalLink, File, FolderOpen, Globe, KeyRound, RefreshCw, ShieldCheck, Trash2, X } from 'lucide-react';
+import { Copy, ExternalLink, File, FolderOpen, Globe, KeyRound, RefreshCw, ShieldCheck, Smartphone, Trash2, X } from 'lucide-react';
+import { sendToPhone } from './details/PhoneShareDialog';
 import type { Download } from '../types';
 import { api } from '../lib/api';
 import { t, tc } from '../lib/i18n';
@@ -32,7 +33,7 @@ import { primaryAction } from './DownloadTable';
 import { Flex } from './Flex';
 import { MiniChart } from './details/MiniChart';
 import { NotesPanel } from './details/NotesPanel';
-import { TORRENT_TABS, TorrentTabContent, exportTorrent, recheckTorrent } from './details/TorrentTabs';
+import { TorrentTabContent, exportTorrent, recheckTorrent } from './details/TorrentTabs';
 import { copyText, dialogs, eventLog, isDisguised, itemStatus, openDownload, signatureView, speedHistory, virusTotal } from './details/lib';
 
 function Info({ label, children }: { label: string; children: ReactNode }) {
@@ -77,31 +78,46 @@ function Segments({ d, height = 10 }: { d: Download; height?: number }) {
   );
 }
 
-const TAB_LABELS: Record<string, string> = {
-  general: 'General',
+/** Everyday tabs. Everything specialist lives under "Advanced" (see advancedFor). */
+function tabsFor(d: Download): [string, string][] {
+  return d.kind === 'torrent'
+    ? [
+        ['general', 'Overview'],
+        ['files', 'Files'],
+        ['advanced', 'Advanced']
+      ]
+    : [
+        ['general', 'Overview'],
+        ['advanced', 'Advanced']
+      ];
+}
+
+const LABELS: Record<string, string> = {
   speed: 'Speed',
+  limits: 'This download',
   segments: 'Segments',
   integrity: 'Integrity',
-  files: 'Files',
   notes: 'Tags & notes',
-  log: 'Log'
+  log: 'Log',
+  options: 'Options',
+  sources: 'Sources',
+  peers: 'Peers',
+  pieces: 'Pieces',
+  info: 'Info',
+  privacy: 'Privacy'
 };
 
-function tabsFor(d: Download): [string, string][] {
-  if (d.kind === 'torrent') return TORRENT_TABS;
-  const ids = d.kind === 'media' ? ['general', 'speed', 'files', 'notes', 'log'] : ['general', 'speed', 'segments', 'integrity', 'notes', 'log'];
-  return ids.map((id) => [id, TAB_LABELS[id]]);
+/** The specialist views behind the "Advanced" tab. */
+function advancedFor(d: Download): string[] {
+  if (d.kind === 'torrent') return ['speed', 'options', 'sources', 'peers', 'pieces', 'info', 'privacy', 'notes', 'log'];
+  const limits = d.status !== 'completed';
+  return d.kind === 'media' ? ['speed', ...(limits ? ['limits'] : []), 'notes', 'log'] : ['speed', ...(limits ? ['limits'] : []), 'segments', 'integrity', 'notes', 'log'];
 }
 
 function General({ d }: { d: Download }) {
   const settings = useApp((s) => s.settings);
-  const [limit, setLimit] = useState('');
-  useEffect(() => {
-    setLimit(d.speedLimit > 0 ? String(d.speedLimit) : '');
-  }, [d.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const sig = signatureView(d.signature);
   const disguised = isDisguised(d, settings);
-  const threadChoices = [...new Set([1, 2, 4, 8, 16, 32, d.threads])].sort((a, b) => a - b);
 
   return (
     <>
@@ -161,9 +177,9 @@ function General({ d }: { d: Download }) {
         </Flex>
       </Info>
       <Info label={t('Size')}>{d.total ? bytes(d.total) : t('Unknown')}</Info>
-      <Info label={t('Downloaded')}>{bytes(d.downloaded)}</Info>
-      {d.kind === 'http' && <Info label={t('Resumable')}>{d.resumable ? t('Yes') : t('No (single stream)')}</Info>}
-      {d.status === 'active' && <Info label={t('Connections')}>{d.connections}</Info>}
+      {d.status !== 'completed' && <Info label={t('Downloaded')}>{bytes(d.downloaded)}</Info>}
+      {d.kind === 'torrent' && <Info label={t('Uploaded')}>{bytes(d.torrent?.uploaded ?? 0)}</Info>}
+      {d.kind === 'torrent' && d.status === 'active' && <Info label={t('Peers')}>{d.peers}</Info>}
       {d.media && (
         <Info label={t('Quality')}>
           {d.media.quality}
@@ -172,7 +188,6 @@ function General({ d }: { d: Download }) {
       )}
       <Info label={t('Added')}>{dateTime(d.createdAt)}</Info>
       {d.completedAt && <Info label={t('Completed')}>{dateTime(d.completedAt)}</Info>}
-      {d.sha256Actual && <Info label="SHA-256">{d.sha256Actual}</Info>}
       {d.hashState === 'mismatch' && (
         <Info label={t('Check')}>
           <Typography color="error" variant="body2">
@@ -203,46 +218,53 @@ function General({ d }: { d: Download }) {
       )}
       {d.later && d.status === 'paused' && <Info label={t('Status')}>{t('Waiting for the scheduler')}</Info>}
 
-      {d.status !== 'completed' && d.kind !== 'torrent' && (
-        <>
-          <Divider sx={{ my: 5 }} />
-          <Typography variant="subtitle2" sx={{ mb: 3 }}>
-            {t('This download')}
-          </Typography>
-          <Flex spacing={4}>
-            <Flex direction="row" spacing={3}>
-              <Field label={t('Connection cap')}>
-                <Select value={d.threads} onChange={(e) => run(() => api.setThreads(d.id, Number(e.target.value)))}>
-                  {threadChoices.map((n) => (
-                    <MenuItem key={n} value={n}>
-                      {n}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </Field>
-              <Field label={t('Priority')}>
-                <Select value={d.priority ?? 0} onChange={(e) => run(() => api.setPriority([d.id], Number(e.target.value)))}>
-                  {[1, 0, -1].map((n) => (
-                    <MenuItem key={n} value={n}>
-                      {priorityLabel(n)}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </Field>
-            </Flex>
-            <Field label={t('Speed limit (KB/s)')} help={t('Empty means no limit for this download.')}>
-              <TextField
-                value={limit}
-                inputMode="numeric"
-                onChange={(e) => setLimit(e.target.value.replace(/[^0-9]/g, ''))}
-                onBlur={() => run(() => api.setSpeedLimit(d.id, Number(limit) || 0))}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              />
-            </Field>
-          </Flex>
-        </>
+      {d.kind === 'media' && !!d.media?.files.length && (
+        <Box sx={{ mt: 4 }}>
+          <FilesTab d={d} />
+        </Box>
       )}
     </>
+  );
+}
+
+function LimitsTab({ d }: { d: Download }) {
+  const [limit, setLimit] = useState('');
+  useEffect(() => {
+    setLimit(d.speedLimit > 0 ? String(d.speedLimit) : '');
+  }, [d.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const threadChoices = [...new Set([1, 2, 4, 8, 16, 32, d.threads])].sort((a, b) => a - b);
+  return (
+    <Flex spacing={4}>
+      <Flex direction="row" spacing={3}>
+        <Field label={t('Connection cap')}>
+          <Select value={d.threads} onChange={(e) => run(() => api.setThreads(d.id, Number(e.target.value)))}>
+            {threadChoices.map((n) => (
+              <MenuItem key={n} value={n}>
+                {n}
+              </MenuItem>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('Priority')}>
+          <Select value={d.priority ?? 0} onChange={(e) => run(() => api.setPriority([d.id], Number(e.target.value)))}>
+            {[1, 0, -1].map((n) => (
+              <MenuItem key={n} value={n}>
+                {priorityLabel(n)}
+              </MenuItem>
+            ))}
+          </Select>
+        </Field>
+      </Flex>
+      <Field label={t('Speed limit (KB/s)')} help={t('Empty means no limit for this download.')}>
+        <TextField
+          value={limit}
+          inputMode="numeric"
+          onChange={(e) => setLimit(e.target.value.replace(/[^0-9]/g, ''))}
+          onBlur={() => run(() => api.setSpeedLimit(d.id, Number(limit) || 0))}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+      </Field>
+    </Flex>
   );
 }
 
@@ -274,6 +296,7 @@ function SegmentsTab({ d }: { d: Download }) {
   return (
     <Flex spacing={3}>
       <Segments d={d} height={16} />
+      {d.kind === 'http' && <Info label={t('Resumable')}>{d.resumable ? t('Yes') : t('No (single stream)')}</Info>}
       <Table size="small">
         <TableHead>
           <TableRow>
@@ -397,17 +420,24 @@ export function DetailsDrawer({
   const requestedTab = dialogs.use((s) => s.drawerTab);
   const vtBusy = dialogs.use((s) => s.vtBusy);
   const [tab, setTab] = useState('general');
+  const [sub, setSub] = useState('speed');
 
   useApp((s) => s.itemSpeeds);
   useApp((s) => s.logs);
 
   useEffect(() => {
-    if (d) setTab(d.kind === 'torrent' ? 'speed' : 'general');
+    if (d) {
+      setTab('general');
+      setSub('speed');
+    }
   }, [d?.id, d?.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (requestedTab && d) {
-      setTab(requestedTab);
+      if (advancedFor(d).includes(requestedTab)) {
+        setTab('advanced');
+        setSub(requestedTab);
+      } else setTab(requestedTab);
       dialogs.set({ drawerTab: null });
     }
   }, [requestedTab, d?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -422,21 +452,47 @@ export function DetailsDrawer({
   const doRemove = (x: Download) => (onRemove ? onRemove(x) : dialogs.set({ removeTargets: [x] }));
   const wide = d?.kind === 'torrent';
 
+  const subs = d ? advancedFor(d) : [];
+  const subNow = subs.includes(sub) ? sub : subs[0];
+
   let body: ReactNode = null;
   if (d) {
-    if (d.kind === 'torrent') body = <TorrentTabContent d={d} tab={tab} />;
-    else if (tab === 'general') body = <General d={d} />;
-    else if (tab === 'speed') body = <SpeedTab d={d} />;
-    else if (tab === 'segments') body = <SegmentsTab d={d} />;
-    else if (tab === 'integrity') body = <IntegrityTab d={d} />;
-    else if (tab === 'files') body = <FilesTab d={d} />;
-    else if (tab === 'notes') body = <NotesPanel d={d} />;
-    else if (tab === 'log')
+    if (tab === 'general') body = <General d={d} />;
+    else if (tab === 'files') body = <TorrentTabContent d={d} tab="files" />;
+    else if (tab === 'advanced') {
+      let inner: ReactNode = null;
+      if (d.kind === 'torrent' && subNow !== 'notes' && subNow !== 'log') inner = <TorrentTabContent d={d} tab={subNow} />;
+      else if (subNow === 'speed') inner = <SpeedTab d={d} />;
+      else if (subNow === 'limits') inner = <LimitsTab d={d} />;
+      else if (subNow === 'segments') inner = <SegmentsTab d={d} />;
+      else if (subNow === 'integrity') inner = <IntegrityTab d={d} />;
+      else if (subNow === 'notes') inner = <NotesPanel d={d} />;
+      else if (subNow === 'log')
+        inner = (
+          <Typography component="pre" variant="caption" color="text.secondary" className="selectable" sx={{ ...mono, fontSize: 11.5, m: 0, whiteSpace: 'pre-wrap' }}>
+            {eventLog(d.id).join('\n') || t('No events yet.')}
+          </Typography>
+        );
       body = (
-        <Typography component="pre" variant="caption" color="text.secondary" className="selectable" sx={{ ...mono, fontSize: 11.5, m: 0, whiteSpace: 'pre-wrap' }}>
-          {eventLog(d.id).join('\n') || t('No events yet.')}
-        </Typography>
+        <Flex spacing={4}>
+          <Flex direction="row" role="tablist" aria-label={t('Advanced')} sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+            {subs.map((id) => (
+              <Chip
+                key={id}
+                role="tab"
+                aria-selected={id === subNow}
+                size="small"
+                label={t(LABELS[id])}
+                variant={id === subNow ? 'filled' : 'outlined'}
+                color={id === subNow ? 'primary' : 'default'}
+                onClick={() => setSub(id)}
+              />
+            ))}
+          </Flex>
+          <Box>{inner}</Box>
+        </Flex>
       );
+    }
   }
 
   return (
@@ -475,9 +531,16 @@ export function DetailsDrawer({
           {d.status !== 'completed' && (
             <Flex spacing={2} sx={{ px: 6, pb: 3 }}>
               <Flex direction="row" justifyContent="space-between">
-                <Typography variant="h5" className="tabular-nums">
-                  {d.total ? percentText(p) : bytes(d.downloaded)}
-                </Typography>
+                <Flex>
+                  <Typography variant="h5" className="tabular-nums">
+                    {d.total ? percentText(p) : bytes(d.downloaded)}
+                  </Typography>
+                  {d.total ? (
+                    <Typography variant="caption" color="text.secondary" className="tabular-nums">
+                      {bytes(d.downloaded)} / {bytes(d.total)}
+                    </Typography>
+                  ) : null}
+                </Flex>
                 <Flex alignItems="flex-end">
                   <Typography variant="subtitle2" className="tabular-nums">
                     {d.status === 'active' ? speed(d.speed) : '—'}
@@ -488,7 +551,6 @@ export function DetailsDrawer({
                 </Flex>
               </Flex>
               <LinearProgress variant={d.total ? 'determinate' : 'indeterminate'} value={p} color={d.status === 'failed' ? 'error' : 'brand'} aria-label={t('Progress')} />
-              {tab === 'general' && <Segments d={d} />}
             </Flex>
           )}
 
@@ -520,6 +582,13 @@ export function DetailsDrawer({
             <Button variant="outlined" startIcon={<FolderOpen size={16} />} onClick={() => run(() => api.showInFolder(d.id))}>
               {t('Show in folder')}
             </Button>
+            {d.status === 'completed' && d.kind !== 'torrent' && (
+              <Tooltip title={t('Send to phone')}>
+                <IconButton aria-label={t('Send to phone')} onClick={() => sendToPhone(d.id)}>
+                  <Smartphone size={18} />
+                </IconButton>
+              </Tooltip>
+            )}
             {vtOn && (
               <Button variant="outlined" startIcon={<ShieldCheck size={16} />} disabled={vtBusy !== null} onClick={() => virusTotal(d)}>
                 VirusTotal

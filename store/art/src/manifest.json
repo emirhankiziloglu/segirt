@@ -1,0 +1,44 @@
+[
+  {
+    "source": "promo-small-440x280.svg",
+    "output": "promo-small-440x280.png",
+    "width": 440,
+    "height": 280
+  },
+  {
+    "source": "promo-marquee-1400x560.svg",
+    "output": "promo-marquee-1400x560.png",
+    "width": 1400,
+    "height": 560
+  },
+  {
+    "source": "logo-300x300.svg",
+    "output": "logo-300x300.png",
+    "width": 300,
+    "height": 300
+  },
+  {
+    "source": "msstore-hero-1920x1080.svg",
+    "output": "msstore-hero-1920x1080.png",
+    "width": 1920,
+    "height": 1080
+  },
+  {
+    "source": "msstore-tile-1080x1080.svg",
+    "output": "msstore-tile-1080x1080.png",
+    "width": 1080,
+    "height": 1080
+  },
+  {
+    "source": "lockup-preview-900x560.svg",
+    "output": "lockup-preview-900x560.png",
+    "width": 900,
+    "height": 560
+  },
+  {
+    "source": "segirt-mark.svg",
+    "output": "mark-render-1024.png",
+    "width": 1024,
+    "height": 1024
+  }
+]

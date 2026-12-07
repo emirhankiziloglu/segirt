@@ -171,6 +171,8 @@ export interface DialogState {
   vtBusy: string | null;
   /** Tab the details drawer shows the next time it opens (for example "notes"). */
   drawerTab: string | null;
+  /** Download being sent to a phone (QR dialog). */
+  phoneFor: string | null;
 }
 
 export const dialogs = makeStore<DialogState>({
@@ -180,7 +182,8 @@ export const dialogs = makeStore<DialogState>({
   passwordFor: null,
   vtResult: null,
   vtBusy: null,
-  drawerTab: null
+  drawerTab: null,
+  phoneFor: null
 });
 
 export function requestRemove(items: Download[]) {

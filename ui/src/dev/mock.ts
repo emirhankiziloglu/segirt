@@ -60,7 +60,23 @@ const downloads: Download[] = [
   dl({ id: '6', name: 'dataset-2026-q3.zip', category: 'archives', status: 'failed', total: 2200 * MB, downloaded: 900 * MB, error: 'Sunucu dosyanın değiştiğini bildirdi (ETag farklı); indirme baştan başlatılmalı' }),
   dl({ id: '7', name: 'manzara-fotograflari.zip', category: 'archives', status: 'completed', total: 340 * MB, downloaded: 340 * MB, completedAt: now - 600_000 }),
   dl({ id: '8', name: 'logo-taslak.png', category: 'images', status: 'completed', total: 2.4 * MB, downloaded: 2.4 * MB, completedAt: now - 7200_000 }),
-  dl({ id: '9', name: 'sozlesme.docx', category: 'documents', status: 'completed', total: 0.3 * MB, downloaded: 0.3 * MB, completedAt: now - 86400_000 })
+  dl({ id: '9', name: 'sozlesme.docx', category: 'documents', status: 'completed', total: 0.3 * MB, downloaded: 0.3 * MB, completedAt: now - 86400_000 }),
+  dl({
+    id: '10',
+    name: 'Big Buck Bunny 1080p',
+    kind: 'torrent',
+    category: 'video',
+    status: 'active',
+    total: 920 * MB,
+    downloaded: 310 * MB,
+    speed: 6.2 * MB,
+    uploadSpeed: 0.8 * MB,
+    peers: 14,
+    eta: 98,
+    url: 'magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c',
+    torrent: { infoHash: 'dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c', source: 'magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c', torrentFile: null, onlyFiles: null, files: [], uploaded: 120 * MB, trackers: [], userPaused: false }
+  }),
+  dl({ id: '11', name: 'Türkçe ders videosu', kind: 'media', category: 'video', status: 'active', total: 210 * MB, downloaded: 80 * MB, speed: 3 * MB, eta: 40, url: 'https://www.youtube.com/watch?v=abc', media: { quality: 'best', playlist: false, thumbnail: null, files: ['C:\Users\Emir\Downloads\Segirt\ders.mp4'] } })
 ];
 
 let settings = {
@@ -133,7 +149,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   language_strings: () => TR,
   bridge_status: () => ({ running: true, port: 6871, error: null }),
   power_status: () => null,
-  get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false }),
+  get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false, monthBytes: 41.3e9, metered: /[?&]metered/.test(location.search) }),
   take_pending: () => [],
   browser_list: () => [
     { id: 'chrome', name: 'Google Chrome', engine: 'chromium', path: '', extensionsPage: 'chrome://extensions' },
@@ -141,6 +157,23 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     { id: 'firefox', name: 'Mozilla Firefox', engine: 'firefox', path: '', extensionsPage: 'about:debugging' }
   ],
   probe_url: () => ({ kind: 'http', url: '', filename: 'ornek-dosya.zip', total: 734 * MB, resumable: true, service: null, contentType: 'application/zip', sha256: null, sha256Source: null, error: null }),
+  share_to_phone: () => ({ url: 'http://192.168.1.20:52114/4f1c0b9e2a7d4c11b0e5a3f68d2c9e17/ubuntu-24.04.iso', name: 'ubuntu-24.04.iso', size: 734 * MB, expiresAt: Date.now() + 15 * 60_000, qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0zM9 9h3v3H9zM15 15h3v3h-3z"/></svg>' }),
+  stop_phone_share: () => null,
+  media_probe: () => ({ title: 'Türkçe ders videosu – Bölüm 3', thumbnail: null, duration: 1260, uploader: 'Örnek Kanal', site: 'YouTube', heights: [360, 720, 1080], isPlaylist: false, entries: null, filesize: 210 * MB, sizes: {} }),
+  torrent_inspect: () => ({
+    infoHash: 'dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c',
+    name: 'Big Buck Bunny 1080p',
+    total: 920 * MB,
+    files: [
+      { name: 'Big Buck Bunny 1080p/bbb.mkv', length: 900 * MB, included: true },
+      { name: 'Big Buck Bunny 1080p/subtitles.srt', length: 0.1 * MB, included: true },
+      { name: 'Big Buck Bunny 1080p/setup.exe', length: 19 * MB, included: true }
+    ],
+    trackers: [],
+    private: false,
+    pieceLength: 262144,
+    comment: null
+  }),
   find_duplicate: () => null,
   add_download: () => 'new',
   // Download windows: ?browser=chrome|edge|firefox|brave|opera|operagx and ?progress=<id> pick what to show.

@@ -140,6 +140,45 @@ fn parse_gdbus_idle(text: &str) -> Option<u64> {
 }
 
 static BATTERY_PAUSED: parking_lot::Mutex<Option<Vec<String>>> = parking_lot::Mutex::new(None);
+static METERED_PAUSED: parking_lot::Mutex<Option<Vec<String>>> = parking_lot::Mutex::new(None);
+static CAP_PAUSED: parking_lot::Mutex<Option<Vec<String>>> = parking_lot::Mutex::new(None);
+/// The last metered check, for the status bar.
+static METERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn metered_now() -> bool {
+    METERED.load(Ordering::Relaxed)
+}
+
+/// Whether Windows treats the internet connection as metered (it may cost money or have a limit).
+#[cfg(windows)]
+fn on_metered() -> Option<bool> {
+    use windows::Networking::Connectivity::{NetworkCostType, NetworkInformation};
+    let profile = NetworkInformation::GetInternetConnectionProfile().ok()?;
+    let cost = profile.GetConnectionCost().ok()?;
+    let kind = cost.NetworkCostType().ok()?;
+    Some(
+        matches!(kind, NetworkCostType::Fixed | NetworkCostType::Variable)
+            || cost.OverDataLimit().unwrap_or(false)
+            || cost.Roaming().unwrap_or(false),
+    )
+}
+
+#[cfg(not(windows))]
+fn on_metered() -> Option<bool> {
+    None
+}
+
+#[cfg(all(test, windows))]
+mod metered_tests {
+    /// Reads the real connection cost from Windows; needs a network, so run by hand.
+    #[test]
+    #[ignore]
+    fn windows_reports_the_connection_cost() {
+        let m = super::on_metered();
+        println!("metered: {m:?}");
+        assert!(m.is_some());
+    }
+}
 
 #[cfg(windows)]
 fn on_battery() -> Option<bool> {
@@ -782,6 +821,12 @@ impl Manager {
         if ticks % 10 == 9 {
             self.battery_tick();
         }
+        if ticks % 20 == 13 {
+            self.metered_tick();
+        }
+        if ticks % 10 == 1 {
+            self.data_cap_tick();
+        }
         if ticks % 30 == 11 {
             self.auto_retry_tick();
         }
@@ -821,8 +866,39 @@ impl Manager {
     fn battery_tick(self: &Arc<Self>) {
         let wanted = self.settings.read().pause_on_battery;
         let battery = if wanted { on_battery() } else { None };
-        let mut paused = BATTERY_PAUSED.lock();
-        if battery == Some(true) && paused.is_none() {
+        self.hold_tick(&BATTERY_PAUSED, wanted, battery, "battery", ("battery_paused", "battery_resumed"));
+    }
+
+    /// Pauses downloads on a metered connection and resumes them when it is not metered any more.
+    fn metered_tick(self: &Arc<Self>) {
+        let metered = on_metered();
+        METERED.store(metered == Some(true), Ordering::Relaxed);
+        let wanted = self.settings.read().pause_on_metered;
+        self.hold_tick(&METERED_PAUSED, wanted, metered.filter(|_| wanted), "metered connection", ("metered_paused", "metered_resumed"));
+    }
+
+    /// Pauses downloads once the month's limit is used up, and resumes them in a new month or after
+    /// the limit was raised or turned off.
+    fn data_cap_tick(self: &Arc<Self>) {
+        let cap = self.settings.read().data_cap_gb;
+        let over = crate::datacap::over_cap(self.usage.month_bytes(), cap);
+        self.hold_tick(&CAP_PAUSED, cap > 0, Some(over), "monthly data limit", ("cap_paused", "cap_resumed"));
+    }
+
+    /// Shared by the battery, metered and data-limit rules: when `hold` turns true, running and
+    /// queued downloads pause (and are remembered); when it turns false again, those that are still
+    /// paused continue. Downloads the user resumes in between are left alone. `hold` is `None`
+    /// when the state is unknown, which keeps things as they are while the rule is on.
+    fn hold_tick(
+        self: &Arc<Self>,
+        paused: &parking_lot::Mutex<Option<Vec<String>>>,
+        wanted: bool,
+        hold: Option<bool>,
+        why: &str,
+        words: (&str, &str),
+    ) {
+        let mut paused = paused.lock();
+        if hold == Some(true) && paused.is_none() {
             let ids: Vec<String> = self
                 .entries
                 .lock()
@@ -834,17 +910,12 @@ impl Manager {
             if ids.is_empty() {
                 return;
             }
-            tracing::info!("on battery: pausing {} downloads", ids.len());
-            self.toast("info", self.word("battery_paused"));
-            let this = self.clone();
-            tauri::async_runtime::spawn(async move {
-                for id in ids {
-                    let _ = this.pause(&id).await;
-                }
-            });
+            tracing::info!("{why}: pausing {} downloads", ids.len());
+            self.toast("info", self.word(words.0));
+            self.pause_all_later(ids);
             return;
         }
-        if battery == Some(true) || (wanted && battery.is_none() && paused.is_some()) {
+        if hold == Some(true) || (wanted && hold.is_none() && paused.is_some()) {
             return;
         }
         let Some(ids) = paused.take() else {
@@ -863,14 +934,9 @@ impl Manager {
         if ids.is_empty() {
             return;
         }
-        tracing::info!("plugged in: resuming {} downloads", ids.len());
-        self.toast("info", self.word("battery_resumed"));
-        let this = self.clone();
-        tauri::async_runtime::spawn(async move {
-            for id in ids {
-                let _ = this.resume(&id).await;
-            }
-        });
+        tracing::info!("{why} over: resuming {} downloads", ids.len());
+        self.toast("info", self.word(words.1));
+        self.resume_all_later(ids);
     }
 
     pub fn user_away(&self) -> bool {

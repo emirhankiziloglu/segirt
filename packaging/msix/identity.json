@@ -1,0 +1,7 @@
+{
+  "_comment": "Fill these three values from Partner Center (Product management > Product identity) after reserving the app name. Until then `npm run store:msix` stops with an explanation; `npm run store:msix -- --local-test` uses a dummy identity instead.",
+  "identityName": "SET_FROM_PARTNER_CENTER",
+  "publisher": "CN=SET_FROM_PARTNER_CENTER",
+  "publisherDisplayName": "SET_FROM_PARTNER_CENTER",
+  "displayName": "Segirt"
+}
