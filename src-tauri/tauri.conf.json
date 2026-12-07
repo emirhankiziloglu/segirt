@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Segirt",
         "width": 1180,
         "height": 760,

@@ -725,12 +725,16 @@ pub fn notice_layout(app: AppHandle, height: f64) -> R<()> {
 
 #[tauri::command]
 pub fn notice_show_download(app: AppHandle, id: Option<String>, start: bool, report: Option<bool>) {
-    crate::show_main_window(&app);
-    let _ = app.emit_to(
-        "main",
-        "app://select",
+    crate::show_and_select(
+        &app,
         serde_json::json!({ "id": id, "start": start, "report": report.unwrap_or(false) }),
     );
+}
+
+/// The download a just-opened main window should select (see show_and_select).
+#[tauri::command]
+pub fn take_selection() -> Option<Value> {
+    crate::take_selection()
 }
 
 #[tauri::command]

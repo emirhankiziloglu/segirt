@@ -132,11 +132,8 @@ pub fn open_confirm(app: &AppHandle, id: &str) {
                 let id = confirm(key);
                 forget(key);
                 tracing::warn!("could not open the confirmation window: {e}");
-                crate::show_main_window(&app);
-                let _ = tauri::Emitter::emit_to(
+                crate::show_and_select(
                     &app,
-                    "main",
-                    "app://select",
                     serde_json::json!({ "id": id, "start": true, "report": false }),
                 );
             }

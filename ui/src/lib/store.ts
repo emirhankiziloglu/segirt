@@ -341,6 +341,11 @@ export async function initMain() {
     api.powerStatus().then((power) => set({ power })).catch(() => {});
     api.globalStats().then((stats) => set({ stats })).catch(() => {});
     await drainPending();
+    // Opened from a notice or a download window: select that download.
+    api
+      .takeSelection()
+      .then((sel) => sel?.id && set({ selectId: sel.id }))
+      .catch(() => {});
     void refreshCaptchas();
     void refreshDisk();
     setInterval(() => void refreshDisk(), 15000);

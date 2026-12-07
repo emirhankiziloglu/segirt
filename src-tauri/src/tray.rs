@@ -215,6 +215,10 @@ pub fn set_progress(app: &AppHandle, progress: OverallProgress) {
         OverallProgress::Unknown => (1, 0),
         OverallProgress::Fraction(_) => (2, progress.percent().unwrap_or(0)),
     };
+    let Some(window) = app.get_webview_window("main") else {
+        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        return;
+    };
     {
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
         if *last == Some(key) {
@@ -222,9 +226,6 @@ pub fn set_progress(app: &AppHandle, progress: OverallProgress) {
         }
         *last = Some(key);
     }
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
     let state = match progress {
         OverallProgress::Idle => ProgressBarState {
             status: Some(ProgressBarStatus::None),

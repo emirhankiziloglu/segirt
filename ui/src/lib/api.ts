@@ -51,6 +51,7 @@ export interface PhoneShare {
 
 export const api = {
   bootstrap: () => invoke<Bootstrap>('get_bootstrap'),
+  takeSelection: () => invoke<{ id: string | null } | null>('take_selection'),
   downloads: () => invoke<Download[]>('get_downloads'),
   askRequest: () => invoke<[AddRequest, Settings] | null>('ask_request'),
   askStarted: () => invoke<void>('ask_started'),

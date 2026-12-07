@@ -56,14 +56,75 @@ use tauri_plugin_autostart::MacosLauncher;
 use manager::{Manager, Pending};
 use model::AddRequest;
 
-pub fn show_main_window(app: &AppHandle) {
+/// Where the main window was when it was closed to the tray: (position, size, maximized).
+static MAIN_PLACE: std::sync::Mutex<
+    Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>, bool)>,
+> = std::sync::Mutex::new(None);
+
+/// The main window, built from its tauri.conf.json definition when it does not exist.
+///
+/// Closing to the tray closes the window for real instead of hiding it: a hidden window keeps its
+/// WebView2 processes (300+ MB) while Segirt sits in the tray all day, whereas the download engine
+/// itself needs about 50 MB. Opening it again takes a moment longer and puts it back where it was.
+pub fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     if let Some(w) = app.get_webview_window("main") {
+        return Some(w);
+    }
+    let config = app.config().app.windows.iter().find(|w| w.label == "main")?.clone();
+    let w = match tauri::WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()) {
+        Ok(w) => w,
+        Err(e) => {
+            tracing::warn!("could not open the main window: {e}");
+            return None;
+        }
+    };
+    if let Some(mgr) = app.try_state::<Arc<Manager>>() {
+        appearance::apply_settings(&w, &mgr.settings());
+    }
+    // The main window draws its own title bar (decorations: false in tauri.conf.json).
+    #[cfg(windows)]
+    notice::round_corners(&w);
+    let place = MAIN_PLACE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some((position, size, maximized)) = place {
+        let _ = w.set_size(size);
+        let _ = w.set_position(position);
+        if maximized {
+            let _ = w.maximize();
+        }
+    }
+    // A new webview starts visible at normal memory use.
+    WEBVIEW_ACTIVE.store(true, std::sync::atomic::Ordering::SeqCst);
+    Some(w)
+}
+
+pub fn show_main_window(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
         set_webview_active(app, true);
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
         report_visibility(app, true);
     }
+}
+
+/// A download to select in a main window that was opened for it and is still loading.
+static PENDING_SELECT: std::sync::Mutex<Option<serde_json::Value>> = std::sync::Mutex::new(None);
+
+/// Opens the main window on a download. A window created just now is still loading and would miss
+/// the event, so it picks the selection up itself when it starts (take_selection).
+pub fn show_and_select(app: &AppHandle, payload: serde_json::Value) {
+    let created = app.get_webview_window("main").is_none();
+    show_main_window(app);
+    if created {
+        *PENDING_SELECT.lock().unwrap_or_else(|e| e.into_inner()) = Some(payload);
+    } else {
+        let _ = app.emit_to("main", "app://select", payload);
+    }
+}
+
+/// The selection a just-opened main window was opened for, once.
+pub fn take_selection() -> Option<serde_json::Value> {
+    PENDING_SELECT.lock().unwrap_or_else(|e| e.into_inner()).take()
 }
 
 pub fn report_visibility(app: &AppHandle, shown: bool) {
@@ -190,18 +251,10 @@ pub fn run() {
             }
             tray::create(&handle, &settings.language)?;
             tray::start_animation(&handle);
-            if let Some(w) = handle.get_webview_window("main") {
-                appearance::apply_settings(&w, &settings);
-                // The main window draws its own title bar (decorations: false in tauri.conf.json).
-                #[cfg(windows)]
-                notice::round_corners(&w);
-            }
-
+            // Started minimized, the window is not even created until it is opened from the tray.
             let minimized =
                 std::env::args().any(|a| a == "--minimized") || settings.start_minimized;
-            if minimized {
-                set_webview_active(&handle, false);
-            } else {
+            if !minimized {
                 show_main_window(&handle);
             }
             bridge::restart(mgr.clone());
@@ -217,13 +270,21 @@ pub fn run() {
                 return;
             }
             match event {
-                WindowEvent::CloseRequested { api, .. } => {
+                WindowEvent::CloseRequested { .. } => {
+                    // To the tray: the window closes for real (see main_window) and the app keeps
+                    // running, because ExitRequested is turned down below. Its place is kept.
                     let mgr = window.state::<Arc<Manager>>();
                     if mgr.settings().close_to_tray {
-                        api.prevent_close();
-                        let _ = window.hide();
-                        report_visibility(window.app_handle(), false);
+                        if let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size()) {
+                            let maximized = window.is_maximized().unwrap_or(false);
+                            *MAIN_PLACE.lock().unwrap_or_else(|e| e.into_inner()) =
+                                Some((position, size, maximized));
+                        }
                     }
+                }
+                WindowEvent::Destroyed => {
+                    WEBVIEW_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+                    let _ = window.app_handle().emit("main-visibility", false);
                 }
                 WindowEvent::Resized(_) | WindowEvent::Focused(_) => {
                     let shown = window.is_visible().unwrap_or(true)
@@ -270,6 +331,7 @@ pub fn run() {
             commands::drag_out_supported,
             commands::open_path,
             commands::open_source_page,
+            commands::take_selection,
             commands::share_game_choice,
             commands::language_list,
             commands::language_strings,
