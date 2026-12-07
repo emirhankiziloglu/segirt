@@ -6,7 +6,7 @@ header{padding:16px 24px;background:#141414}h1{margin:0 0 4px;font-size:18px;fon
 img{display:block}
 </style></head><body><header><h1>Segirt logo: seçenekler</h1><p>256 · 64 · 32 · 24 · 16 px, koyu ve açık görev çubuğu zemini</p></header><div id="o"></div>
 <script>
-const items=[['segirt-sekme.svg','Seğirten taş','önerilen (Claude)'],['../round2/sekme.svg','Sekme v2','Codex tur 2'],['../round2/segirt.svg','Sıçrayış S','Codex tur 2'],['../../segirt-mark.svg','Mevcut','şu anki logo']];
+const items=[['segirt-toz.svg','Tozlu S','önerilen: S + toz izi'],['segirt-firlama.svg','Fırlayan taş','çizgi film hızı'],['segirt-sekme.svg','Seğirten taş','önceki öneri'],['../../segirt-mark.svg','Mevcut','şu anki logo']];
 let h='';for(const bg of ['dark','light'])for(const [f,n,d] of items)h+=`<div class="row ${bg}"><div class="name"><b>${n}</b><span>${d}</span></div>${[256,64,32,24,16].map(s=>`<img src="${f}" width="${s}" height="${s}">`).join('')}</div>`;
 document.getElementById('o').innerHTML=h;
 </script></body></html>
