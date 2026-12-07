@@ -13,7 +13,7 @@ import {
   Snackbar,
   Typography
 } from '@mui/material';
-import { Download as DownloadIcon, Play, Plus, SearchX, Square } from 'lucide-react';
+import { Download as DownloadIcon, Play, Plus, Puzzle, SearchX, Square } from 'lucide-react';
 import type { AddRequest, Download } from './types';
 import { api } from './lib/api';
 import { t } from './lib/i18n';
@@ -27,6 +27,7 @@ import { CategoryDialog } from './components/CategoryDialog';
 import { CreateTorrentDialog } from './components/details/CreateTorrentDialog';
 import { DownloadDialogs } from './components/details/DownloadDialogs';
 import { CaptchaPanel, NoticeStack } from './components/add/Overlays';
+import { linksFromText } from './components/add/links';
 import { matchesTag, tagFilter } from './components/details/lib';
 import { DownloadTable, type RowActions } from './components/DownloadTable';
 import { DetailsDrawer } from './components/DetailsDrawer';
@@ -36,7 +37,7 @@ import { SettingsView } from './components/SettingsView';
 import { LinkGrabberPage } from './components/pages/LinkGrabber';
 import { RssPage } from './components/pages/Rss';
 import { StatsPage } from './components/pages/Stats';
-import { HistoryPage } from './components/pages/History';
+import { LibraryPage } from './components/pages/Library';
 import { EmptyState } from './components/common';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { shadow } from './theme';
@@ -160,8 +161,9 @@ export function App() {
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, [contenteditable="true"]')) return;
-      const text = e.clipboardData?.getData('text') ?? '';
-      if (/^(https?:\/\/|magnet:)/i.test(text.trim())) openAdd({ url: text.trim() });
+      // A whole forum post or a list works too: every link in the text is taken.
+      const links = linksFromText(e.clipboardData?.getData('text') ?? '');
+      if (links.length) openAdd({ url: links.join('\n') });
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
@@ -193,7 +195,6 @@ export function App() {
           setView(v);
           goTo('downloads');
         }}
-        onAdd={() => openAdd(null)}
         onCreateTorrent={() => setCreateTorrent(true)}
         onEditCategory={(i) => setCategoryEdit(i)}
       />
@@ -233,7 +234,7 @@ export function App() {
             {page === 'grabber' && <LinkGrabberPage />}
             {page === 'rss' && <RssPage />}
             {page === 'stats' && <StatsPage />}
-            {page === 'history' && <HistoryPage />}
+            {page === 'history' && <LibraryPage />}
             </ErrorBoundary>
           </Box>
         ) : (
@@ -287,12 +288,22 @@ export function App() {
                 ) : (
                   <EmptyState
                     icon={DownloadIcon}
-                    title={view === 'all' ? t('No downloads yet') : t('Nothing here')}
-                    body={t('Paste a link with Ctrl+V, use Ctrl+N, or choose “Segirt ile indir” in your browser.')}
+                    title={downloads.length ? t('Nothing here') : t('Download in your browser as usual')}
+                    body={
+                      downloads.length
+                        ? t('Downloads of this kind show up here.')
+                        : t('When you click a download on a site, Segirt takes it over and it shows up here. Got a list of links, like the parts of an archive? Copy it and press Ctrl+V in this window.')
+                    }
                     action={
-                      <Button variant="contained" startIcon={<Plus size={16} />} onClick={() => openAdd(null)}>
-                        {t('Add link')}
-                      </Button>
+                      downloads.length ? undefined : (settings?.trustedExtensions?.length ?? 0) === 0 ? (
+                        <Button variant="contained" startIcon={<Puzzle size={16} />} onClick={() => openSettings('browser')}>
+                          {t('Set up the browser extension')}
+                        </Button>
+                      ) : (
+                        <Button startIcon={<Plus size={16} />} onClick={() => openAdd(null)}>
+                          {t('Add links')}
+                        </Button>
+                      )
                     }
                   />
                 )}

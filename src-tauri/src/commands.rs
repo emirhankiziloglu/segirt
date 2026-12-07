@@ -322,6 +322,24 @@ pub fn drag_out_supported() -> bool {
     crate::dragout::supported()
 }
 
+/// The user's answer to "a game started": "pause", "slow" or "keep" (remembered for that game).
+#[tauri::command]
+pub fn share_game_choice(mgr: Mgr<'_>, choice: String) {
+    mgr.inner().game_choice(&choice);
+}
+
+/// Opens the web page a download came from (to start it again when its link expired).
+#[tauri::command]
+pub fn open_source_page(app: AppHandle, mgr: Mgr<'_>, id: String) -> R<()> {
+    let rec = mgr.record(&id).map_err(anyhow_err)?;
+    let page = rec
+        .referrer
+        .filter(|p| crate::util::web_link(p))
+        .or(rec.source_url.filter(|p| crate::util::web_link(p)))
+        .ok_or("the page this download came from is not known")?;
+    app.opener().open_url(page, None::<&str>).map_err(err)
+}
+
 #[tauri::command]
 pub fn open_path(app: AppHandle, path: String) -> R<()> {
     app.opener().open_path(path, None::<&str>).map_err(err)
@@ -497,6 +515,119 @@ pub fn download_history_remove(mgr: Mgr<'_>, id: String) {
 #[tauri::command]
 pub fn download_history_clear(mgr: Mgr<'_>) {
     mgr.history.clear();
+}
+
+/// Where the library's files are now; files moved within the usual folders are found and remembered.
+#[tauri::command]
+pub async fn library_check(
+    app: AppHandle,
+    mgr: Mgr<'_>,
+    ids: Vec<String>,
+) -> R<Vec<crate::library::FileState>> {
+    use tauri::Manager as _;
+    let m = mgr.inner().clone();
+    let mut roots = vec![std::path::PathBuf::from(&m.settings().download_dir)];
+    let p = app.path();
+    roots.extend(
+        [
+            p.download_dir(),
+            p.desktop_dir(),
+            p.document_dir(),
+            p.video_dir(),
+            p.audio_dir(),
+            p.picture_dir(),
+        ]
+        .into_iter()
+        .flatten(),
+    );
+    tauri::async_runtime::spawn_blocking(move || crate::library::check(&m.history, &ids, &roots))
+        .await
+        .map_err(err)
+}
+
+/// Library files that can probably go: installers of installed programs, extracted archives,
+/// big files untouched for months.
+#[tauri::command]
+pub async fn library_cleanup(mgr: Mgr<'_>) -> R<Vec<crate::library::CleanupItem>> {
+    let m = mgr.inner().clone();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || crate::library::cleanup(&m.history, now))
+        .await
+        .map_err(err)
+}
+
+/// Sends the chosen library files to the Recycle Bin (never deletes them outright).
+#[tauri::command]
+pub async fn library_trash(mgr: Mgr<'_>, ids: Vec<String>) -> R<usize> {
+    let m = mgr.inner().clone();
+    let (done, failed) =
+        tauri::async_runtime::spawn_blocking(move || crate::library::trash(&m.history, &ids))
+            .await
+            .map_err(err)?;
+    if done == 0 && !failed.is_empty() {
+        return Err(failed.join("
+"));
+    }
+    Ok(done)
+}
+
+#[tauri::command]
+pub fn library_rule_hints(mgr: Mgr<'_>) -> Vec<crate::library::RuleHint> {
+    let s = mgr.settings();
+    crate::library::rule_hints(&mgr.history, &s.file_rules, &s.rule_hints_dismissed)
+}
+
+fn library_path(mgr: &Manager, id: &str) -> R<std::path::PathBuf> {
+    let item = mgr
+        .history
+        .get(id)
+        .ok_or("this file is no longer in the library")?;
+    Ok(item.location())
+}
+
+#[tauri::command]
+pub fn library_open(app: AppHandle, mgr: Mgr<'_>, id: String, confirmed: Option<bool>) -> R<()> {
+    let path = library_path(&mgr, &id)?;
+    if !path.exists() {
+        return Err("the file is not where it was; it may have been moved or deleted".into());
+    }
+    let confirmed = confirmed == Some(true);
+    // Same checks as opening it from the download list while it is still there.
+    if mgr.record(&id).is_ok() {
+        mgr.open_check(&id, confirmed).map_err(|e| e.to_string())?;
+    }
+    let s = mgr.settings();
+    if (s.ask_before_opening_files
+        || (crate::security::is_program(&path) && s.ask_before_starting_programs))
+        && !confirmed
+    {
+        return Err(CONFIRM_START.into());
+    }
+    app.opener()
+        .open_path(path.to_string_lossy(), None::<&str>)
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn library_reveal(app: AppHandle, mgr: Mgr<'_>, id: String) -> R<()> {
+    let path = library_path(&mgr, &id)?;
+    if path.is_file() {
+        return app.opener().reveal_item_in_dir(path).map_err(err);
+    }
+    let dir = if path.is_dir() {
+        path
+    } else {
+        path.parent().map(|p| p.to_path_buf()).unwrap_or_default()
+    };
+    if !dir.is_dir() {
+        return Err("that folder no longer exists".into());
+    }
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(err)
 }
 
 #[tauri::command]

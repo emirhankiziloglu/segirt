@@ -143,6 +143,8 @@ pub struct Settings {
     pub site_limits: Vec<SiteLimit>,
     pub server_exceptions: Vec<ServerException>,
     pub file_rules: Vec<FileRule>,
+    /// Rule suggestions from the library the user said no to ("host:example.com", "ext:pdf").
+    pub rule_hints_dismissed: Vec<String>,
     pub history_enabled: bool,
     pub history_warn: bool,
     pub show_stats: bool,
@@ -221,6 +223,12 @@ pub struct Settings {
     /// Slow mode turns itself off at this time (ms since the epoch); 0 = when the user turns it off.
     pub alt_speed_until: i64,
     pub alt_download_limit: u64,
+    /// Leave just enough of the line for calls, music, videos and games (share.rs).
+    pub smart_share: bool,
+    /// The line's learned top download rate, bytes per second.
+    pub line_capacity: u64,
+    /// What to do while a game runs, per game exe: "pause", "slow" or "keep".
+    pub share_game_choices: std::collections::BTreeMap<String, String>,
     pub alt_upload_limit: u64,
     pub alt_schedule_enabled: bool,
     pub alt_schedule_from: String,
@@ -396,6 +404,7 @@ impl Default for Settings {
             site_limits: Vec::new(),
             server_exceptions: Vec::new(),
             file_rules: Vec::new(),
+            rule_hints_dismissed: Vec::new(),
             history_enabled: true,
             history_warn: true,
             show_stats: true,
@@ -472,6 +481,9 @@ impl Default for Settings {
             torrent_max_active_seeds: 0,
             alt_speed_enabled: false,
             alt_speed_until: 0,
+            smart_share: true,
+            line_capacity: 0,
+            share_game_choices: Default::default(),
             alt_download_limit: 1024,
             alt_upload_limit: 256,
             alt_schedule_enabled: false,

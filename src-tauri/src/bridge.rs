@@ -73,6 +73,7 @@ async fn serve(mgr: Arc<Manager>, port: u16, cancel: CancellationToken) {
         .route("/api/download", post(download))
         .route("/api/sizes", post(sizes))
         .route("/api/batch", post(batch))
+        .route("/api/activity", post(activity))
         .layer(middleware::from_fn(guard))
         .with_state(mgr.clone());
     let result = axum::serve(listener, app)
@@ -252,6 +253,28 @@ async fn sizes(
     }
 }
 
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct ActivityReport {
+    playing: bool,
+    height: u32,
+    site: String,
+}
+
+/// The extension says a video is playing (and at what quality), so downloads leave room for it.
+async fn activity(
+    State(mgr): State<Arc<Manager>>,
+    headers: HeaderMap,
+    Json(r): Json<ActivityReport>,
+) -> (StatusCode, Json<Value>) {
+    if !paired(&mgr, origin(&headers).as_deref()) {
+        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "pairing_required" })));
+    }
+    let site: String = r.site.chars().take(40).collect();
+    mgr.browser_video(r.playing, r.height.min(8640), site);
+    (StatusCode::OK, Json(json!({ "ok": true })))
+}
+
 async fn download(
     State(mgr): State<Arc<Manager>>,
     headers: HeaderMap,
@@ -286,6 +309,10 @@ async fn download(
             StatusCode::OK,
             Json(json!({ "ok": false, "browser": true })),
         );
+    }
+    // The browser sent a file a download is waiting for (its link expired): that one continues.
+    if let Some(id) = mgr.adopt(&req).await {
+        return (StatusCode::OK, Json(json!({ "ok": true, "id": id, "continued": true })));
     }
     if let Some(existing) = mgr.find_duplicate(&req) {
         mgr.push_pending(Pending::Duplicate {

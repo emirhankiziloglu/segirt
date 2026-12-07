@@ -8,7 +8,7 @@ import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { patchSettings, run, saveSettings, toast, useApp } from '../../lib/store';
 import { Flex } from '../Flex';
-import { NumberField, Row, Section, SelectKey, Toggle, useSettings } from './kit';
+import { MoreOptions, NumberField, Row, Section, SelectKey, Toggle, useSettings } from './kit';
 
 /** Which browser family an approved extension origin belongs to. */
 function extensionBrowser(origin: string) {
@@ -73,6 +73,7 @@ export function BrowserSettings() {
           </Flex>
         </Row>
         <Toggle k="bridgeEnabled" label={t('Enable the browser extension bridge')} help={t('A local-only endpoint (127.0.0.1) the Segirt extension uses to send downloads.')} />
+        <MoreOptions inside>
         <Row label={t('Bridge port')} help={t('Must match the port set in the extension (default 6871).')} htmlFor="set-bridgePort">
           <NumberField k="bridgePort" min={1024} max={65535} width={120} />
         </Row>
@@ -90,6 +91,7 @@ export function BrowserSettings() {
           help={t("Click'n'Load links are accepted only from known link-protection sites, not from any web page.")}
           disabled={!s.clickNLoad}
         />
+        </MoreOptions>
       </Section>
 
       <Section title={t('Download window')}>
@@ -116,6 +118,7 @@ export function BrowserSettings() {
             'On by default. Every download the browser extension sends opens its own small window, separate from the main window, where you can change the folder, the file name, the quality or the SHA-256. The download then starts in that window with its progress and details, and also appears in the main list.'
           )}
         />
+        <MoreOptions inside>
         <Toggle
           k="siteOptions"
           label={t('Show only the options the site needs')}
@@ -160,6 +163,7 @@ export function BrowserSettings() {
         <Toggle k="askOpenFile" label={t('Open the file when this download finishes')} disabled={!s.askRememberFinish} />
         <Toggle k="askOpenFolder" label={t('Open its folder when this download finishes')} disabled={!s.askRememberFinish} />
         <Toggle k="askCloseWindow" label={t('Close this window when this download finishes')} disabled={!s.askRememberFinish} />
+        </MoreOptions>
       </Section>
 
       <Section title={t('Install the extension')} description={t('Chrome and Edge: open the extensions page, turn on developer mode and load the unpacked folder. Firefox: load it as a temporary add-on from about:debugging; Mozilla has to sign it before it can stay installed.')}>

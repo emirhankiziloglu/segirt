@@ -1487,3 +1487,46 @@
     }
   });
 })();
+
+// Tells Segirt what quality the playing video has, so downloads leave just enough of the line for
+// it (a 1080p video needs about 6 Mbps, 4K about 25). Only the top page reports; a video in an
+// embedded player is covered by Segirt's own "the browser plays sound" check.
+(() => {
+  if (window.top !== window) return;
+  const SITES = {
+    'youtube.com': 'YouTube',
+    'twitch.tv': 'Twitch',
+    'netflix.com': 'Netflix',
+    'primevideo.com': 'Prime Video',
+    'disneyplus.com': 'Disney+',
+    'vimeo.com': 'Vimeo',
+    'kick.com': 'Kick',
+    'dailymotion.com': 'Dailymotion',
+    'blutv.com': 'BluTV',
+    'exxen.com': 'Exxen',
+    'puhutv.com': 'puhutv',
+    'tabii.com': 'tabii'
+  };
+  const host = location.hostname.replace(/^www\./, '');
+  const known = Object.keys(SITES).find((d) => host === d || host.endsWith('.' + d));
+  const site = known ? SITES[known] : host;
+  let reported = false;
+  setInterval(() => {
+    let playing = false;
+    let height = 0;
+    for (const v of document.querySelectorAll('video')) {
+      // Small looping clips (previews, backgrounds) are not what the user watches.
+      const big = v.clientWidth >= 320 || document.fullscreenElement?.contains(v);
+      if (v.paused || v.ended || v.readyState < 3 || !big) continue;
+      playing = true;
+      height = Math.max(height, v.videoHeight || 0);
+    }
+    if (!playing && !reported) return;
+    reported = playing;
+    try {
+      chrome.runtime.sendMessage({ type: 'activity', playing, height, site }).catch(() => {});
+    } catch {
+      // the extension was reloaded; this page's script is stale
+    }
+  }, 5000);
+})();

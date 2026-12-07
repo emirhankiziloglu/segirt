@@ -91,6 +91,7 @@ export function primaryAction(d: Download) {
   if (d.status === 'active' || d.status === 'queued') return { label: t('Pause'), icon: Pause, run: () => api.pause(d.id) };
   if (d.status === 'completed' && d.seeding) return { label: t('Pause'), icon: Pause, run: () => api.pause(d.id) };
   if (d.status === 'paused') return { label: t('Resume'), icon: Play, run: () => api.resume(d.id) };
+  if (d.status === 'failed' && d.linkExpired && d.referrer) return { label: t('Open the page to start it again'), icon: Globe, run: () => api.openSourcePage(d.id) };
   if (d.status === 'failed') return { label: t('Retry'), icon: RotateCcw, run: () => api.resume(d.id) };
   return null;
 }
@@ -143,12 +144,12 @@ function MetaLine({ d }: { d: Download }) {
   const tool = d.status === 'active' && d.toolName ? d : null;
   const sig = signatureView(d.signature);
   const lines = (d.extractDetail ?? '').split('\n');
-  const err = d.status === 'failed' ? d.error : null;
+  const err = d.status === 'failed' ? (d.linkExpired ? t('The link expired. Start the download again on its page: Segirt continues it from where it stopped.') : d.error) : null;
   const bits: ReactNode[] = [];
 
   if (err) {
     bits.push(
-      <Box key="err" component="span" title={err} sx={{ color: 'error.main', fontSize: 11.5, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+      <Box key="err" component="span" title={err} sx={{ color: d.linkExpired ? 'text.secondary' : 'error.main', fontSize: 11.5, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
         {err}
       </Box>
     );
@@ -323,7 +324,7 @@ function Progress({ d }: { d: Download }) {
       <LinearProgress
         variant={unknown ? 'indeterminate' : 'determinate'}
         value={p}
-        color={d.status === 'failed' ? 'error' : d.status === 'paused' ? 'inherit' : 'brand'}
+        color={d.status === 'failed' ? (d.linkExpired ? 'warning' : 'error') : d.status === 'paused' ? 'inherit' : 'brand'}
         aria-label={t('Progress')}
         sx={d.status === 'paused' ? { '& .MuiLinearProgress-bar': { bgcolor: 'text.secondary' } } : undefined}
       />

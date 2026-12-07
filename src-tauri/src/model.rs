@@ -198,6 +198,14 @@ pub struct DownloadRecord {
     pub archive: Option<crate::remote_archive::Pick>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category_override: Option<String>,
+    /// The link the browser was first given, before redirects: asking it again usually leads to a
+    /// fresh signed address when `url` expires (manager/renew.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    /// The link expired and no fresh one was found; the download waits for the browser to send the
+    /// file again and then continues.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub link_expired: bool,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -299,6 +307,8 @@ pub struct AddRequest {
     pub archive: Option<crate::remote_archive::Pick>,
     pub archive_folders: bool,
     pub browser_fallback: bool,
+    /// The link the browser started from, when it was redirected to `url`.
+    pub source_url: Option<String>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]

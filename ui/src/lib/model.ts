@@ -83,7 +83,7 @@ export function statusOf(d: Download): { label: string; tone: StatusTone } {
     case 'completed':
       return { label: t('Finished'), tone: 'success' };
     case 'failed':
-      return { label: t('Failed'), tone: 'danger' };
+      return d.linkExpired ? { label: t('Link expired'), tone: 'pending' } : { label: t('Failed'), tone: 'danger' };
   }
 }
 

@@ -1,9 +1,9 @@
 // Owner: settings-network agent. Section: transfer (speed limit, away, battery, data use).
-import { Typography } from '@mui/material';
+import { Button, Typography } from '@mui/material';
 import { t } from '../../lib/i18n';
 import { bytes } from '../../lib/format';
-import { useApp } from '../../lib/store';
-import { NumberField, Row, Section, Toggle, useSettings } from './kit';
+import { patchSettings, useApp } from '../../lib/store';
+import { MoreOptions, NumberField, Row, Section, Toggle, useSettings } from './kit';
 import { DayPicker, TimeField } from './Scheduler';
 
 export function TransferSettings() {
@@ -21,6 +21,29 @@ export function TransferSettings() {
         <NumberField k="speedLimit" min={0} max={10_000_000} width={170} suffix="KB/s" />
       </Row>
       <Toggle
+        k="smartShare"
+        label={t('Share the line by itself')}
+        help={t('While you are in a call (Discord, Teams, Zoom…), listening to music or watching a video, downloads leave just enough of the line for it and use the rest. When a full-screen game starts during a download, Segirt asks what to do, because online games lag on a busy line.')}
+      />
+      {s.smartShare && Object.keys(s.shareGameChoices ?? {}).length > 0 && (
+        <Row
+          label={t('Remembered games')}
+          help={Object.entries(s.shareGameChoices)
+            .map(([g, c]) => `${g}: ${c === 'pause' ? t('pause') : c === 'slow' ? t('slow down') : t('carry on')}`)
+            .join(' · ')}
+        >
+          <Button size="small" onClick={() => void patchSettings({ shareGameChoices: {} })}>
+            {t('Ask again')}
+          </Button>
+        </Row>
+      )}
+      <Toggle
+        k="pauseOnBattery"
+        label={t('Pause downloads on battery')}
+        help={t('When a laptop is unplugged, running and queued downloads pause, and they continue by themselves when it is plugged in again.')}
+      />
+      <MoreOptions inside>
+      <Toggle
         k="fullSpeedWhenAway"
         label={t('Full speed while you are away')}
         help={t(
@@ -32,13 +55,10 @@ export function TransferSettings() {
           <NumberField k="awayMinutes" min={1} max={240} width={120} />
         </Row>
       )}
-      <Toggle
-        k="pauseOnBattery"
-        label={t('Pause downloads on battery')}
-        help={t('When a laptop is unplugged, running and queued downloads pause, and they continue by themselves when it is plugged in again.')}
-      />
+      </MoreOptions>
     </Section>
 
+    <MoreOptions>
     <Section
       title={t('Data use')}
       description={t('For mobile data, a phone hotspot or a line with a monthly quota. Downloads you resume yourself are not stopped again.')}
@@ -86,6 +106,7 @@ export function TransferSettings() {
         </>
       )}
     </Section>
+    </MoreOptions>
     </>
   );
 }

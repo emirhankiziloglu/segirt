@@ -1,7 +1,9 @@
 // Shared building blocks for every settings section. Each section file under
 // components/settings/ composes these; none of them styles its own rows.
-import { useEffect, useState, type ReactNode } from 'react';
-import { Box, Card, MenuItem, Select, Switch, TextField, Typography } from '@mui/material';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { Box, Button, Card, MenuItem, Select, Switch, TextField, Typography } from '@mui/material';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import { t } from '../../lib/i18n';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import type { Settings } from '../../types';
 import { patchSettings, useApp } from '../../lib/store';
@@ -217,3 +219,31 @@ export function useSettings(): Settings | null {
   return useApp((s) => s.settings);
 }
 
+/** True when every option should show: "Show advanced settings" is on, or the user is searching. */
+export const AllOptionsContext = createContext(false);
+
+/**
+ * Options most people never change, folded under "More options". They show by themselves when
+ * "Show advanced settings" is on, so nothing is hidden from those who want everything.
+ */
+export function MoreOptions({ children, inside = false }: { children: ReactNode; /** Inside a card, between rows. */ inside?: boolean }) {
+  const all = useContext(AllOptionsContext);
+  const [open, setOpen] = useState(false);
+  if (all) return <>{children}</>;
+  return (
+    <>
+      {open && children}
+      <Box sx={inside ? { pt: 2 } : { mb: 6 }}>
+        <Button
+          size="small"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          endIcon={open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          sx={{ color: 'text.secondary' }}
+        >
+          {open ? t('Fewer options') : t('More options')}
+        </Button>
+      </Box>
+    </>
+  );
+}

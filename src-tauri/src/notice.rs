@@ -28,7 +28,7 @@ static LIST: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 pub fn tone_of(kind: &str) -> &'static str {
     match kind {
         "started" => "accent",
-        "done" | "hash_ok" => "ok",
+        "done" | "hash_ok" | "continued" => "ok",
         "failed" | "threat" | "hash_bad" => "bad",
         _ => "accent",
     }

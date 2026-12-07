@@ -31,7 +31,7 @@ import { Flex } from './Flex';
 import { ArchiveBrowser, type ArchiveChoice } from './add/ArchiveBrowser';
 import { addCheckedFull } from './add/addChecked';
 import { DuplicateActions, DuplicateText, duplicateTitle } from './add/DuplicateAlert';
-import { type AddMode, detectMode, linksFromText } from './add/links';
+import { type AddMode, archiveSets, detectMode, linksFromText } from './add/links';
 import { CONTAINERS, QUALITIES } from './add/qualities';
 
 type When = 'now' | 'later' | 'paused';
@@ -122,6 +122,10 @@ export function AddForm({
 
   const links = useMemo(() => (mode === 'link' ? linksFromText(url) : []), [url, mode]);
   const single = mode === 'link' && links.length === 1 ? links[0] : null;
+  // Split archives among the pasted links (Game.part1.rar … part8.rar): shown as one set each and
+  // extracted once every part is in.
+  const sets = useMemo(() => (links.length > 1 ? archiveSets(links) : []), [links]);
+  const [extractSets, setExtractSets] = useState(true);
   const trimmed = url.trim();
 
   // ---- link probe -------------------------------------------------------------------------------------------
@@ -396,7 +400,8 @@ export function AddForm({
             url: link,
             kind: magnet ? 'torrent' : manyLinks ? 'auto' : 'http',
             filename: !manyLinks && filename.trim() ? filename.trim() : null,
-            sha256: !manyLinks && sha256.trim() ? sha256.trim() : null
+            sha256: !manyLinks && sha256.trim() ? sha256.trim() : null,
+            ...(extractSets && sets.some((s) => s.links.includes(link)) ? { autoExtract: true } : {})
           };
           const id = await addCheckedFull(req, askDuplicate);
           setDuplicate(null);
@@ -489,6 +494,34 @@ export function AddForm({
             slotProps={{ htmlInput: { spellCheck: false } }}
           />
         </Field>
+      )}
+
+      {/* several links: split archives grouped, a missing part pointed out */}
+      {mode === 'link' && sets.length > 0 && (
+        <Box sx={mutedBox}>
+          <Flex spacing={1.5}>
+            {sets.map((s) => (
+              <Flex key={s.name} direction="row" spacing={2} alignItems="center">
+                <Archive size={16} style={{ flexShrink: 0 }} />
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography variant="body2" noWrap title={s.name} sx={{ fontWeight: 600 }}>
+                    {s.name}
+                  </Typography>
+                  <Typography variant="caption" color={s.missing.length ? 'warning.main' : 'text.secondary'} component="div">
+                    {s.missing.length
+                      ? t('{count} parts · part {parts} is missing from the links', { count: s.links.length, parts: s.missing.slice(0, 5).join(', ') })
+                      : t('{count} parts, one archive', { count: s.links.length })}
+                  </Typography>
+                </Box>
+              </Flex>
+            ))}
+            <FormControlLabel
+              control={<Checkbox size="small" checked={extractSets} onChange={(e) => setExtractSets(e.target.checked)} />}
+              label={t('Extract when every part is in')}
+              sx={{ m: 0 }}
+            />
+          </Flex>
+        </Box>
       )}
 
       {/* link: file name and size */}

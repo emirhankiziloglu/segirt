@@ -796,6 +796,7 @@ impl Manager {
 
     pub(super) fn automation_tick(self: &Arc<Self>, ticks: u64) {
         if ticks % 2 == 0 {
+            self.share_tick(ticks / 2);
             self.apply_effective_limits();
             if let Some(engine) = self.torrent_if_running() {
                 self.torrent_queue(&engine);
@@ -966,6 +967,13 @@ impl Manager {
         if self.user_away() {
             limits.0 = 0;
             limits.2 = 0;
+        }
+        // Room for a call, music, a video or a game (share.rs); also while "away", since nobody
+        // types during a call. The lower of this and the user's own limit applies.
+        if let Some(kib) = self.share_limit_kib() {
+            let lower = |own: u64| if own == 0 { kib } else { own.min(kib) };
+            limits.0 = lower(limits.0);
+            limits.2 = lower(limits.2);
         }
         let changed = {
             let mut st = self.auto.lock();
@@ -1731,7 +1739,8 @@ impl Manager {
     pub(super) fn after_download(self: &Arc<Self>, rec: DownloadRecord) {
         let s = self.settings();
         if s.history_enabled {
-            self.history.record(&rec, now_ms());
+            let file = self.file_path(&rec.id).ok();
+            self.history.record(&rec, now_ms(), file.as_deref());
         }
         if s.check_signatures && cfg!(windows) {
             let programs: Vec<PathBuf> = downloaded_files(&rec)

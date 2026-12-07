@@ -124,7 +124,7 @@ function General({ d }: { d: Download }) {
     <>
       {d.status === 'failed' && d.error && (
         <Alert
-          severity="error"
+          severity={d.linkExpired ? 'warning' : 'error'}
           icon={false}
           sx={{ mb: 4 }}
           action={
@@ -132,6 +132,11 @@ function General({ d }: { d: Download }) {
               {/\b401\b/.test(d.error) && (
                 <Button size="small" color="inherit" startIcon={<KeyRound size={14} />} onClick={() => dialogs.set({ loginFor: d })}>
                   {t('Log in…')}
+                </Button>
+              )}
+              {d.linkExpired && d.referrer && (
+                <Button size="small" color="inherit" startIcon={<Globe size={14} />} onClick={() => void api.openSourcePage(d.id).catch(() => {})}>
+                  {t('Open the page')}
                 </Button>
               )}
               {d.error.includes('CAPTCHA') && (
@@ -143,7 +148,7 @@ function General({ d }: { d: Download }) {
           }
         >
           <Typography variant="body2" className="selectable" sx={{ overflowWrap: 'anywhere' }}>
-            {d.error}
+            {d.linkExpired ? t('The link expired. Start the download again on its page: Segirt continues it from where it stopped.') : d.error}
           </Typography>
         </Alert>
       )}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Button, IconButton, Typography } from '@mui/material';
 import { listen } from '@tauri-apps/api/event';
-import { AlertTriangle, ArrowDownToLine, Check, FolderOpen, Info, Lock, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, Check, FolderOpen, Gamepad2, Info, Link2Off, Lock, Play, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Notice } from '../types';
 import { api } from '../lib/api';
@@ -20,7 +20,10 @@ const ICON: Record<string, LucideIcon> = {
   threat: AlertTriangle,
   hash_bad: AlertTriangle,
   hash_ok: ShieldCheck,
-  captcha: Lock
+  captcha: Lock,
+  link_expired: Link2Off,
+  game: Gamepad2,
+  continued: Play
 };
 
 const urgent = (n: Notice) => n.kind === 'threat';
@@ -173,6 +176,12 @@ export function NoticeWindow() {
     else dismiss(n.id);
   }
 
+  async function page(n: Notice) {
+    if (!n.download) return;
+    await api.openSourcePage(n.download).catch(() => {});
+    dismiss(n.id);
+  }
+
   async function folder(n: Notice) {
     if (!n.download) return;
     await api.showInFolder(n.download).catch(() => {});
@@ -307,6 +316,31 @@ export function NoticeWindow() {
                   </Typography>
                 )}
               </Box>
+              {n.kind === 'game' && (
+                <Flex direction="row" spacing={1} onClick={(e) => e.stopPropagation()}>
+                  <Button size="small" onClick={() => void api.shareGameChoice('keep').then(() => dismiss(n.id))}>
+                    {t('Carry on')}
+                  </Button>
+                  <Button size="small" onClick={() => void api.shareGameChoice('slow').then(() => dismiss(n.id))}>
+                    {t('Slow down')}
+                  </Button>
+                  <Button size="small" variant="contained" onClick={() => void api.shareGameChoice('pause').then(() => dismiss(n.id))}>
+                    {t('Pause')}
+                  </Button>
+                </Flex>
+              )}
+              {n.kind === 'link_expired' && n.download && (
+                <Button
+                  size="small"
+                  variant="contained"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void page(n);
+                  }}
+                >
+                  {t('Open the page')}
+                </Button>
+              )}
               {n.kind === 'done' && n.download && (
                 <>
                   <IconButton

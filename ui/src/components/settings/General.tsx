@@ -9,7 +9,7 @@ import { t } from '../../lib/i18n';
 import { patchSettings, run, useApp } from '../../lib/store';
 import { ACCENTS, BUILTIN_BACKGROUNDS, HEX, MATERIALS, builtinBackground } from '../../appearance';
 import { Flex as BaseFlex, type FlexProps } from '../Flex';
-import { Row, Section, SelectKey, Toggle, pickFile, useSettings } from './kit';
+import { MoreOptions, Row, Section, SelectKey, Toggle, pickFile, useSettings } from './kit';
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -222,9 +222,6 @@ function ThemeSection() {
 function ColorSection() {
   const s = useSettings();
   if (!s) return null;
-  const customButton = !!s.buttonColor && !BUTTON_SWATCHES.includes(s.buttonColor);
-  const customText = !!s.accentText && !['#ffffff', '#0b0f14'].includes(s.accentText);
-  const customHeading = s.headingColor.startsWith('#');
   return (
     <Section title={t('Color')} description={t('Used for progress bars, the active page, focus rings and the tint of transparent backgrounds.')}>
       <Group>
@@ -235,6 +232,19 @@ function ColorSection() {
           <CustomSwatch value={s.accentCustom} selected={s.accentColor === 'custom'} onPick={(hex) => patchSettings({ accentCustom: hex, accentColor: 'custom' })} />
         </Flex>
       </Group>
+    </Section>
+  );
+}
+
+/** The rarely changed color options, shown with the other folded appearance options. */
+function ColorDetailsSection() {
+  const s = useSettings();
+  if (!s) return null;
+  const customButton = !!s.buttonColor && !BUTTON_SWATCHES.includes(s.buttonColor);
+  const customText = !!s.accentText && !['#ffffff', '#0b0f14'].includes(s.accentText);
+  const customHeading = s.headingColor.startsWith('#');
+  return (
+    <Section title={t('Color details')}>
       <Row label={t('Readable colors')} help={t('Automatic lightens or darkens a very dark or very light color just enough that buttons, links and outlines stay visible on the background. Exact uses the color as it is.')}>
         <Choice
           k="accentContrast"
@@ -454,7 +464,7 @@ function SidebarSection() {
   return (
     <Section title={t('Sidebar')}>
       <Toggle k="showStats" label={t('Show Statistics')} help={t('A page with daily and monthly totals, the most used sites and the space each category takes.')} />
-      <Toggle k="showHistory" label={t('Show Download history')} help={t('Everything you downloaded, also after it was removed from the list.')} />
+      <Toggle k="showHistory" label={t('Show the Library')} help={t('Everything you downloaded, with where it came from and where it is now.')} />
       <Toggle k="showTags" label={t('Show Tags')} help={t('Your tags as filters in the sidebar.')} />
       <Toggle k="sidebarContextMenu" label={t('Right-click menu in the sidebar')} help={t('On by default. Right-click an item, a group or a status to open, move, edit or remove it.')} />
       <Row label={t('RSS and Create torrent')} help={t('Show them as rows like the rest of the sidebar or as tiles.')}>
@@ -526,10 +536,13 @@ export function AppearanceSettings() {
       <LanguageSection />
       <ThemeSection />
       <ColorSection />
-      <EffectsSection />
-      <BackgroundSection />
-      <SidebarSection />
-      <TransparencySection />
+      <MoreOptions>
+        <ColorDetailsSection />
+        <EffectsSection />
+        <BackgroundSection />
+        <SidebarSection />
+        <TransparencySection />
+      </MoreOptions>
     </>
   );
 }

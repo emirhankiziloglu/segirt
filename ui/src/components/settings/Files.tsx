@@ -11,7 +11,7 @@ import { patchSettings, saveSettings, toast } from '../../lib/store';
 import { CategoryDialog, categoryIcon } from '../CategoryDialog';
 import { Flex } from '../Flex';
 import { ChoiceGrid } from './ChoiceGrid';
-import { NumberField, Row, Section, TextSetting, Toggle, pickFolder, useSettings } from './kit';
+import { MoreOptions, NumberField, Row, Section, TextSetting, Toggle, pickFolder, useSettings } from './kit';
 
 const SHRED_PASSES = [
   { value: 0, title: 'Automatic (recommended)', desc: '1 pass on SSDs, 3 passes on hard disks' },
@@ -75,9 +75,12 @@ export function FilesSettings() {
         </Row>
         <Toggle k="organizeByCategory" label={t('Sort downloads into category folders')} help={t('Turn off to save everything in the main folder.')} />
         <Row label={t('Same file name')} help={t('Segirt never overwrites a file. A new download gets a free name such as “report (1).pdf”.')} />
+        <MoreOptions inside>
         <Toggle k="clipboardMonitor" label={t('Link grabber: watch the clipboard for links')} help={t('Off by default. Links you copy (http, https and magnet, also several at once) are collected, and a card offers to add them, like JDownloader’s link grabber. Links already in the list are skipped.')} />
+        </MoreOptions>
       </Section>
 
+      <MoreOptions>
       <Section title={t('Disk space')}>
         <Row
           label={t('Pause downloads when free space drops below (GB)')}
@@ -108,6 +111,7 @@ export function FilesSettings() {
           {ssd === null && t('The drive type of the download folder is unknown, so Automatic uses 3 passes.')} {t('Alternate data streams and the file name are wiped too.')}
         </Typography>
       </Section>
+      </MoreOptions>
 
       <Section title={t('Categories')} description={t('Leave a folder empty to use the default under the main folder. Extensions replace the default list of that category; empty keeps the default.')}>
         <Table size="small" sx={{ tableLayout: 'fixed' }}>

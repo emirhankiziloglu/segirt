@@ -645,6 +645,8 @@ async function takeOver(item, url, giveBack) {
     kind: url.toLowerCase().split('?')[0].endsWith('.torrent') ? 'torrent' : 'auto',
     filename,
     referrer: item.referrer || null,
+    // The link before redirects: Segirt asks it again for a fresh address when this one expires.
+    sourceUrl: item.url && item.url !== url ? item.url : null,
     total: item.totalBytes > 0 ? item.totalBytes : null,
     browserFallback: true
   });
@@ -812,6 +814,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         } catch {
           reply(null);
         }
+        break;
+      }
+      case 'activity': {
+        const info = await ping();
+        if (info?.paired) {
+          call('activity', { playing: !!msg.playing, height: Number(msg.height) || 0, site: String(msg.site || '') }).catch(() => {});
+        }
+        reply(true);
         break;
       }
       case 'grab-page':

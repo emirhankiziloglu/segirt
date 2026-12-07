@@ -3,10 +3,11 @@
 // upload limit and the automatic schedule.
 import { useEffect, useState } from 'react';
 import { Box, ButtonBase, Divider, ListItemText, ListSubheader, Menu, MenuItem, Typography } from '@mui/material';
-import { Check, Gauge, Turtle } from 'lucide-react';
+import { Check, Gamepad2, Gauge, Turtle, Users } from 'lucide-react';
 import { t } from '../lib/i18n';
 import { duration, speed } from '../lib/format';
 import { openSettings, patchSettings, useApp } from '../lib/store';
+import type { ShareActivity, ShareView } from '../types';
 
 /** Download limits offered in the menu, KB/s. */
 export const SLOW_PRESETS = [256, 512, 1024, 2048, 5120];
@@ -34,9 +35,28 @@ function useLeft(until: number): number | null {
   return until ? Math.max(0, Math.round((until - now) / 1000)) : null;
 }
 
+/** "Discord call", "Spotify", "YouTube 1080p". */
+function activityLabel(a: ShareActivity): string {
+  if (a.kind === 'call') return t('{app} call', { app: a.app });
+  if (a.kind === 'video' && a.app === 'Browser') return t('Video in the browser');
+  return a.app;
+}
+
+/** Status bar text while downloads share the line, or null when they run freely. */
+function shareLabel(share: ShareView | undefined): string | null {
+  if (!share) return null;
+  if (share.game?.[1] === 'pause') return t('Paused for {game}', { game: share.game[0] });
+  if (share.game?.[1] === 'slow') return t('Slower for {game}', { game: share.game[0] });
+  if (share.limit === null || !share.activities.length) return null;
+  const names = share.activities.map(activityLabel);
+  return t('Sharing · {what}', { what: names.slice(0, 2).join(', ') + (names.length > 2 ? '…' : '') });
+}
+
 export function SlowModeButton() {
   const s = useApp((x) => x.settings);
   const engineSlow = useApp((x) => !!x.stats?.altSpeed);
+  const share = useApp((x) => x.stats?.share);
+  const smart = s?.smartShare !== false;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const until = s?.altSpeedEnabled ? (s?.altSpeedUntil ?? 0) : 0;
   const left = useLeft(until);
@@ -54,7 +74,10 @@ export function SlowModeButton() {
       altSpeedUntil: minutes === undefined ? (manual ? until : 0) : minutes ? Date.now() + minutes * 60_000 : 0
     });
 
-  const label = active ? (limit ? t('Slow · {speed}', { speed: rate(limit) }) : t('Slow mode')) : t('Full speed');
+  // Slow mode set by the user wins; otherwise sharing explains why downloads are slower.
+  const sharing = !active && smart ? shareLabel(share) : null;
+  const gaming = !!share?.game?.[1] && share.game[1] !== 'keep';
+  const label = active ? (limit ? t('Slow · {speed}', { speed: rate(limit) }) : t('Slow mode')) : (sharing ?? t('Full speed'));
   return (
     <>
       <ButtonBase
@@ -68,12 +91,12 @@ export function SlowModeButton() {
           borderRadius: 999,
           fontSize: 13,
           fontWeight: 600,
-          color: active ? th.vars.palette.status.pending.fg : th.vars.palette.text.secondary,
-          bgcolor: active ? th.vars.palette.status.pending.bg : 'transparent',
-          '&:hover': { bgcolor: active ? th.vars.palette.status.pending.bg : th.vars.palette.background.muted }
+          color: active ? th.vars.palette.status.pending.fg : sharing ? th.vars.palette.status.info.fg : th.vars.palette.text.secondary,
+          bgcolor: active ? th.vars.palette.status.pending.bg : sharing ? th.vars.palette.status.info.bg : 'transparent',
+          '&:hover': { bgcolor: active ? th.vars.palette.status.pending.bg : sharing ? th.vars.palette.status.info.bg : th.vars.palette.background.muted }
         })}
       >
-        {active ? <Turtle size={15} /> : <Gauge size={15} />}
+        {active ? <Turtle size={15} /> : gaming && sharing ? <Gamepad2 size={15} /> : sharing ? <Users size={15} /> : <Gauge size={15} />}
         <span className="tabular-nums">
           {label}
           {left !== null && ` · ${duration(left)}`}
@@ -88,11 +111,30 @@ export function SlowModeButton() {
         transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         slotProps={{ paper: { sx: { minWidth: 260 } } }}
       >
-        <Box sx={{ px: 2, pt: 1, pb: 1.5, maxWidth: 280 }}>
-          <Typography variant="body2" color="text.secondary">
-            {t('Slow mode leaves room on your line for calls, games or video while downloads go on.')}
-          </Typography>
-        </Box>
+        {sharing && share && (
+          <Box sx={{ px: 2, pt: 1, pb: 1.5, maxWidth: 300 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
+              {t('Room is left for what you are using')}
+            </Typography>
+            {share.activities.map((a) => (
+              <Typography key={a.kind + a.app} variant="body2" color="text.secondary" className="tabular-nums">
+                {activityLabel(a)} · {speed(a.need)}
+              </Typography>
+            ))}
+            {share.limit !== null && (
+              <Typography variant="body2" color="text.secondary" className="tabular-nums" sx={{ mt: 0.5 }}>
+                {t('Downloads: up to {speed}', { speed: speed(share.limit) })}
+              </Typography>
+            )}
+          </Box>
+        )}
+        {!sharing && (
+          <Box sx={{ px: 2, pt: 1, pb: 1.5, maxWidth: 280 }}>
+            <Typography variant="body2" color="text.secondary">
+              {t('Slow mode leaves room on your line for calls, games or video while downloads go on.')}
+            </Typography>
+          </Box>
+        )}
         <ListSubheader sx={{ lineHeight: '32px' }}>{t('Download speed')}</ListSubheader>
         <MenuItem
           selected={!manual}
@@ -139,6 +181,15 @@ export function SlowModeButton() {
             );
           })
         ]}
+        <Divider />
+        <MenuItem onClick={() => void patchSettings({ smartShare: !smart })}>
+          <ListItemText
+            primary={t('Share the line by itself')}
+            secondary={t('Leaves just enough for calls, music and videos')}
+            slotProps={{ secondary: { variant: 'caption' } }}
+          />
+          {smart && <Check size={16} />}
+        </MenuItem>
         <Divider />
         <MenuItem
           onClick={() => {

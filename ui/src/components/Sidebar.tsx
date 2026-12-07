@@ -41,7 +41,7 @@ import {
   Folder,
   FolderOpen,
   GripVertical,
-  History,
+  Library as LibraryIcon,
   Image as ImageIcon,
   Layers,
   Link2,
@@ -139,7 +139,7 @@ export function viewTitle(view: string): string {
 /* ------------------------------------------------------------------------------------------- */
 
 const BUILT_IN: Record<string, string> = { sources: 'Sources', queues: 'Queues', categories: 'Categories', tags: 'Tags', tools: 'Tools' };
-const TOOL_IDS = ['grabber', 'rss', 'stats', 'history', 'create', 'extension'];
+const TOOL_IDS = ['grabber', 'rss', 'stats', 'create', 'extension'];
 
 const STATUSES: { id: string; hid: string; label: string; icon: LucideIcon }[] = [
   { id: 'all', hid: 'status:all', label: 'All downloads', icon: Layers },
@@ -304,14 +304,12 @@ export function Sidebar({
   view,
   page,
   onView,
-  onAdd,
   onCreateTorrent,
   onEditCategory
 }: {
   view: View;
   page: Page;
   onView: (v: View) => void;
-  onAdd: () => void;
   /** Opens the create-torrent dialog; the "Create torrent" shortcut is hidden when missing. */
   onCreateTorrent?: () => void;
   /** Opens the category dialog for a custom category index, or null for a new one. Falls back to Settings > Files. */
@@ -421,7 +419,6 @@ export function Sidebar({
     toolRow('rss', 'RSS', 'RSS', Rss, 'rss');
     if (settings?.rssEnabled === false) delete map.rss;
     if (settings?.showStats !== false) toolRow('stats', 'Statistics', 'Stats', BarChart3, 'stats');
-    if (settings?.showHistory !== false && settings?.historyEnabled !== false) toolRow('history', 'History', 'History', History, 'history');
     if (onCreateTorrent) toolRow('create', 'Create torrent', 'Create', Magnet, null, onCreateTorrent);
     toolRow('extension', 'Browser extension', 'Extension', Puzzle, null, () => openSettings('browser'), { dot: settings?.trustedExtensions?.length ? 'ok' : 'warn' });
     return map;
@@ -880,14 +877,6 @@ export function Sidebar({
         <Typography sx={{ fontSize: 19, fontWeight: 800, letterSpacing: '-0.02em' }}>Segirt</Typography>
       </Flex>
 
-      <Button variant="contained" size="large" startIcon={<Plus size={18} />} onClick={onAdd} sx={{ mb: 4, justifyContent: 'flex-start' }}>
-        <Box component="span" sx={{ flex: 1, textAlign: 'left' }}>
-          {t('Add link')}
-        </Box>
-        <Box component="span" sx={{ opacity: 0.6, fontSize: 12, fontWeight: 500 }}>
-          Ctrl+N
-        </Box>
-      </Button>
 
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', mx: -1, px: 1 }}>
         <List disablePadding>
@@ -904,6 +893,11 @@ export function Sidebar({
               />
             </Box>
           ))}
+          {settings?.showHistory !== false && settings?.historyEnabled !== false && (
+            <Box sx={{ mt: 1 }}>
+              <NavButton icon={LibraryIcon} label={t('Library')} active={page === 'history'} onClick={() => goTo(page === 'history' ? 'downloads' : 'history')} />
+            </Box>
+          )}
         </List>
 
         {layout.map((g) => {

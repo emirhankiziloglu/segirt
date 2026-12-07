@@ -11,7 +11,7 @@ import {
   Film,
   Gauge,
   Globe,
-  History,
+  Library,
   KeyRound,
   Layers,
   Link2,
@@ -185,7 +185,7 @@ export function CommandPalette({ onResetView, onCreateTorrent, onNewCategory, sh
       { id: 'grabber', label: t('Link grabber'), icon: Link2, keys: 'Ctrl+L', run: () => goTo('grabber') },
       { id: 'rss', label: t('RSS Feeds'), icon: Rss, run: () => goTo('rss') },
       { id: 'stats', label: t('Statistics'), icon: BarChart3, run: () => goTo('stats') },
-      { id: 'history', label: t('Download history'), icon: History, keys: 'Ctrl+H', run: () => goTo('history') },
+      { id: 'history', label: t('Library'), icon: Library, keys: 'Ctrl+H', run: () => goTo('history') },
       onCreateTorrent ? { id: 'create', label: t('Create torrent'), icon: Magnet, run: onCreateTorrent } : null,
       { id: 'category', label: t('New category'), icon: FolderPlus, run: () => (onNewCategory ? onNewCategory() : openSettings('files')) },
       {

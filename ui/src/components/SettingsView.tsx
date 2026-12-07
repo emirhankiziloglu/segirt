@@ -74,6 +74,7 @@ import { RssSettings } from './settings/Rss';
 import { RemoteSettings } from './settings/Remote';
 import { MediaSettings } from './settings/Media';
 import { ComponentsSettings } from './settings/Components';
+import { AllOptionsContext } from './settings/kit';
 
 export type SettingsSection = string;
 
@@ -240,7 +241,9 @@ export function SettingsView({ section, onSection }: { section: SettingsSection;
           <Typography variant="h5" component="h2" sx={{ mb: 4 }}>
             {t(current.label)}
           </Typography>
-          <Body />
+          <AllOptionsContext.Provider value={advanced || !!query.trim()}>
+            <Body />
+          </AllOptionsContext.Provider>
         </Box>
       </Box>
     </Flex>

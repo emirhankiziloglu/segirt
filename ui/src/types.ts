@@ -73,6 +73,8 @@ export interface Download {
   tags?: string[];
   note?: string;
   categoryOverride?: string | null;
+  /** The link expired and no fresh one was found: starting the download again in the browser continues it. */
+  linkExpired?: boolean;
   mirrors?: string[];
   signature?: string;
   extractState?: '' | 'waiting' | 'extracting' | 'done' | 'password' | 'choose' | 'failed';
@@ -203,6 +205,14 @@ export interface Settings {
   siteLimits: SiteLimit[];
   serverExceptions: ServerException[];
   fileRules: FileRule[];
+  /** Leave just enough of the line for calls, music, videos and games. */
+  smartShare: boolean;
+  /** The line's learned top download rate, bytes per second. */
+  lineCapacity: number;
+  /** Per game exe: "pause", "slow" or "keep". */
+  shareGameChoices: Record<string, string>;
+  /** Library rule suggestions the user turned down ("host:example.com", "ext:pdf"). */
+  ruleHintsDismissed?: string[];
   historyEnabled: boolean;
   historyWarn: boolean;
   showStats: boolean;
@@ -432,6 +442,43 @@ export interface HistoryItem {
   host: string;
   dir: string;
   at: number;
+  /** Page the download started from; empty when only the file link is known. */
+  page?: string;
+  category?: string;
+  /** Category the user picked for it, if any. */
+  custom?: string;
+  /** Last known location of the file. */
+  path?: string;
+  thumbnail?: string | null;
+}
+
+/** A library file that can probably go, and why. */
+export interface CleanupItem {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  at: number;
+  /** installed: its program is on this PC; extracted: its contents sit next to it; old: big and months old. */
+  reason: 'installed' | 'extracted' | 'old';
+  /** The installed program, or the folder the archive was extracted to. */
+  detail: string;
+}
+
+/** A file rule the library suggests after seeing where the user moves files. */
+export interface RuleHint {
+  key: string;
+  field: 'host' | 'ext';
+  pattern: string;
+  target: string;
+  count: number;
+}
+
+/** Where a library file is now: "moved" means it was just found in another folder. */
+export interface LibraryFileState {
+  id: string;
+  state: 'here' | 'moved' | 'missing' | 'trashed';
+  path: string;
 }
 
 export interface SiteLogin {
@@ -674,6 +721,28 @@ export interface GlobalStats {
   monthBytes?: number;
   /** Windows reports the connection as metered. */
   metered?: boolean;
+  /** Room left on the line for what the user is doing (calls, music, video, a game). */
+  share?: ShareView;
+}
+
+/** Something the user is doing that needs part of the line. */
+export interface ShareActivity {
+  kind: 'call' | 'music' | 'video';
+  app: string;
+  /** Bytes per second it needs. */
+  need: number;
+}
+
+export interface ShareView {
+  /** Downloads' limit now, bytes per second; null = no limit needed. */
+  limit: number | null;
+  /** The line's learned top rate, bytes per second (0 = not known yet). */
+  capacity: number;
+  /** What other programs receive now, bytes per second. */
+  others: number;
+  activities: ShareActivity[];
+  /** The running game and the choice for it ("pause", "slow", "keep"; "" = not answered). */
+  game: [string, string] | null;
 }
 
 export interface ToolStatus {

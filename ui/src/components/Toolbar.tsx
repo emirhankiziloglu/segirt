@@ -1,9 +1,9 @@
 import { useState, type ReactNode, type Ref } from 'react';
 import { Button, IconButton, InputAdornment, ListItemText, Menu, MenuItem, TextField, Divider, Tooltip, Typography } from '@mui/material';
-import { Check, ListOrdered, Magnet, MoreHorizontal, Pause, Play, Search, Square, Trash2, X } from 'lucide-react';
+import { Check, ListOrdered, Magnet, MoreHorizontal, Pause, Play, Plus, Search, Square, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
-import { patchSettings, run, toast, useApp } from '../lib/store';
+import { openAdd, patchSettings, run, toast, useApp } from '../lib/store';
 import type { Download } from '../types';
 import { Flex } from './Flex';
 
@@ -75,6 +75,12 @@ export function Toolbar({ title, query, onQuery, searchRef, onCreateTorrent, onC
       />
 
       {actions}
+      {/* Most downloads come from the browser; adding links by hand (lists, split archives) is the second way in. */}
+      <Tooltip title={t('Add links (Ctrl+N or paste with Ctrl+V)')}>
+        <IconButton aria-label={t('Add links')} onClick={() => openAdd(null)} sx={(th) => ({ border: `1px solid ${th.vars.palette.line.main}` })}>
+          <Plus size={18} />
+        </IconButton>
+      </Tooltip>
       {hasRunning ? (
         <Button variant="outlined" startIcon={<Pause size={16} />} onClick={() => run(() => api.pauseAll())}>
           {t('Pause all')}

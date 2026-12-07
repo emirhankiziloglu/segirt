@@ -72,6 +72,8 @@ fn queue_key(rec: &DownloadRecord) -> (std::cmp::Reverse<i8>, i64) {
 
 pub mod automation;
 mod inside;
+mod renew;
+mod sharing;
 pub mod torrentfetch;
 pub use automation::FeedView;
 
@@ -194,6 +196,8 @@ pub struct GlobalStats {
     pub month_bytes: u64,
     /// Windows reports the connection as metered.
     pub metered: bool,
+    /// Sharing the line with what the user is doing (share.rs).
+    pub share: crate::share::View,
 }
 
 #[derive(Serialize, Clone, Debug, Default)]
@@ -243,6 +247,7 @@ pub struct Manager {
     save_needed: AtomicBool,
     last_global: Mutex<GlobalStats>,
     auto: Mutex<automation::AutoState>,
+    share: Mutex<crate::share::State>,
 }
 
 #[derive(Default)]
@@ -602,6 +607,7 @@ impl Manager {
             save_needed: AtomicBool::new(false),
             last_global: Mutex::new(GlobalStats::default()),
             auto: Mutex::new(automation::AutoState::default()),
+            share: Mutex::new(crate::share::State::default()),
         }))
     }
 
@@ -1309,6 +1315,12 @@ impl Manager {
     }
 
     pub async fn add(self: &Arc<Self>, mut req: AddRequest) -> Result<String> {
+        // A new link to a file a download is waiting for (its link expired) continues that download.
+        if !req.allow_duplicate {
+            if let Some(id) = self.adopt(&req).await {
+                return Ok(id);
+            }
+        }
         let queue = req.queue.take().filter(|q| {
             q != crate::settings::MAIN_QUEUE && self.settings.read().queues.iter().any(|d| &d.id == q)
         });
@@ -1601,15 +1613,7 @@ impl Manager {
         }
         for h in backup.history.into_iter().rev() {
             if self.history.find(&h.url).is_none() {
-                let rec = DownloadRecord {
-                    id: h.id.clone(),
-                    name: h.name.clone(),
-                    url: h.url.clone(),
-                    dir: h.dir.clone(),
-                    total: h.size,
-                    ..blank_record(&h.url)
-                };
-                self.history.record(&rec, h.at);
+                self.history.insert(h);
             }
         }
         self.mark_dirty();
@@ -1837,6 +1841,10 @@ impl Manager {
             user_agent: req.user_agent.clone(),
             speed_limit: req.speed_limit.unwrap_or(0),
             sha256_expected: sha.clone(),
+            source_url: req
+                .source_url
+                .clone()
+                .filter(|s| util::web_link(s) && !crate::model::same_link(s, &url)),
             hash_state: if sha.is_some() {
                 HashState::Pending
             } else {
@@ -2357,7 +2365,16 @@ impl Manager {
             }
             if failure == media::Failure::Expired {
                 refreshes += 1;
-                if refreshes > 2 {
+                // A fresh link from the original address or the source page; without one, the
+                // download waits for the browser to send it again (manager/renew.rs).
+                let renewed = rec.kind == Kind::Http && self.renew_link(id).await;
+                if refreshes > 3 || (rec.kind == Kind::Http && !renewed && refreshes > 1) {
+                    if rec.kind == Kind::Http {
+                        self.with_entry(id, |e| e.rec.link_expired = true);
+                        self.mark_dirty();
+                        self.notify(Some(id), "link_expired", &rec.name);
+                        return Err(anyhow!("the download link has expired. Start the download again on the page it came from: Segirt continues it from where it stopped"));
+                    }
                     return Err(err);
                 }
             }
@@ -4354,6 +4371,7 @@ impl Manager {
             away: self.lifting_limits(),
             month_bytes: self.usage.month_bytes(),
             metered: automation::metered_now(),
+            share: self.share.lock().view(),
         };
         *self.last_global.lock() = stats.clone();
         stats
@@ -4732,6 +4750,8 @@ fn blank_record(url: &str) -> DownloadRecord {
         validator: None,
         archive: None,
         category_override: None,
+        source_url: None,
+        link_expired: false,
     }
 }
 

@@ -20,14 +20,47 @@ pub struct HistoryItem {
     pub host: String,
     pub dir: String,
     pub at: i64,
+    /// Page the download started from (the browser's page, or the video page itself).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub page: String,
+    /// Built-in category key (video, programs ...); `custom` is the category the user picked, if any.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub category: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub custom: String,
+    /// Where the file is now (kept up to date when the library finds it moved).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub path: String,
+    /// The file's identity on its drive, which survives moves and renames (see library.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+    /// The user sent the file to the Recycle Bin from the library's cleanup.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub trashed: bool,
+}
+
+impl HistoryItem {
+    /// The file's last known location: the recorded path, else the folder plus the name.
+    pub fn location(&self) -> PathBuf {
+        if self.path.is_empty() {
+            Path::new(&self.dir).join(&self.name)
+        } else {
+            PathBuf::from(&self.path)
+        }
+    }
 }
 
 pub struct History {
     file: PathBuf,
     items: Mutex<Vec<HistoryItem>>,
+    /// Items the library already looked for this session and did not find, so the folders are walked
+    /// once per run, not every time the page opens.
+    pub(crate) searched: Mutex<std::collections::HashSet<String>>,
 }
 
-fn host_of(url: &str) -> String {
+pub(crate) fn host_of(url: &str) -> String {
     url::Url::parse(url)
         .ok()
         .and_then(|u| {
@@ -47,6 +80,7 @@ impl History {
         History {
             file,
             items: Mutex::new(items),
+            searched: Mutex::default(),
         }
     }
 
@@ -61,19 +95,47 @@ impl History {
         }
     }
 
-    pub fn record(&self, rec: &DownloadRecord, at: i64) {
-        let mut items = self.items.lock();
-        items.retain(|i| i.id != rec.id);
-        items.push(HistoryItem {
+    /// Remembers a finished download. `file` is where its main file ended up (after file rules ran).
+    pub fn record(&self, rec: &DownloadRecord, at: i64, file: Option<&Path>) {
+        let meta = file.and_then(|f| std::fs::metadata(f).ok());
+        let page = match rec.referrer.as_deref().map(str::trim) {
+            Some(r) if crate::util::web_link(r) => r.to_string(),
+            _ if rec.kind == crate::model::Kind::Media => rec.url.clone(),
+            _ => String::new(),
+        };
+        let category = serde_json::to_value(rec.category)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default();
+        self.insert(HistoryItem {
             id: rec.id.clone(),
             name: rec.name.clone(),
             url: rec.url.clone(),
-            size: rec.total,
+            size: rec
+                .total
+                .or_else(|| meta.as_ref().filter(|m| m.is_file()).map(|m| m.len())),
             kind: format!("{:?}", rec.kind).to_lowercase(),
-            host: host_of(&rec.url),
+            host: host_of(if page.is_empty() { &rec.url } else { &page }),
             dir: rec.dir.clone(),
             at,
+            page,
+            category,
+            custom: rec.category_override.clone().unwrap_or_default(),
+            path: file
+                .filter(|_| meta.is_some())
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            file_key: file.and_then(crate::library::file_key),
+            thumbnail: rec.media.as_ref().and_then(|m| m.thumbnail.clone()),
+            trashed: false,
         });
+    }
+
+    /// Adds an item as it is (a restored backup keeps everything it knew).
+    pub fn insert(&self, item: HistoryItem) {
+        let mut items = self.items.lock();
+        items.retain(|i| i.id != item.id);
+        items.push(item);
         let extra = items.len().saturating_sub(MAX_HISTORY);
         if extra > 0 {
             items.drain(..extra);
@@ -97,6 +159,36 @@ impl History {
             .rev()
             .find(|i| crate::model::same_link(&i.url, url))
             .cloned()
+    }
+
+    pub fn get(&self, id: &str) -> Option<HistoryItem> {
+        self.items.lock().iter().rev().find(|i| i.id == id).cloned()
+    }
+
+    /// Points items at the places the library found them.
+    pub fn moved(&self, found: &[(String, PathBuf)]) {
+        if found.is_empty() {
+            return;
+        }
+        let mut items = self.items.lock();
+        for (id, path) in found {
+            // `dir` stays the folder it was downloaded to: that is what "you moved it" is measured from.
+            if let Some(i) = items.iter_mut().find(|i| &i.id == id) {
+                i.path = path.to_string_lossy().into_owned();
+                if let Some(n) = path.file_name() {
+                    i.name = n.to_string_lossy().into_owned();
+                }
+            }
+        }
+        self.save(&items);
+    }
+
+    pub fn set_trashed(&self, ids: &[String]) {
+        let mut items = self.items.lock();
+        for i in items.iter_mut().filter(|i| ids.contains(&i.id)) {
+            i.trashed = true;
+        }
+        self.save(&items);
     }
 
     pub fn remove(&self, id: &str) {
@@ -419,7 +511,7 @@ mod tests {
             name: "f.zip".into(),
             ..crate::manager::blank_record_for_tests("https://a.example/f.zip")
         };
-        h.record(&rec, 5);
+        h.record(&rec, 5, None);
         assert_eq!(h.find("https://a.example/f.zip").map(|i| i.at), Some(5));
         assert!(History::open(&root)
             .find("https://a.example/f.zip")

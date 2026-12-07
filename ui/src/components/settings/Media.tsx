@@ -3,7 +3,7 @@ import { Button, Typography } from '@mui/material';
 import { Puzzle } from 'lucide-react';
 import { t } from '../../lib/i18n';
 import { openSettings } from '../../lib/store';
-import { Row, SelectKey, Section, Toggle, useSettings } from './kit';
+import { MoreOptions, Row, SelectKey, Section, Toggle, useSettings } from './kit';
 
 const QUALITIES = [
   { id: 'best', label: 'Best' },
@@ -58,6 +58,7 @@ export function MediaSettings() {
         <Row label={t('Default quality')} htmlFor="set-mediaQuality">
           <SelectKey k="mediaQuality" width={240} options={QUALITIES.map((q) => ({ value: q.id, label: t(q.label) }))} />
         </Row>
+        <MoreOptions inside>
         <Toggle k="mediaAvailableQualities" label={t('Show only the qualities the video has')} help={t('On by default. The quality list in the new download window and in the browser extension goes up to the highest quality of the video, and Best shows which one that is. A default quality the video does not have becomes Best.')} />
         <Toggle k="mediaPreloadSizes" label={t('Load video sizes in advance')} help={t('On by default. The browser extension finds out the size of each quality as soon as its download button appears on a video page, so the quality menu opens right away with the sizes already there instead of showing Checking sizes. Turn it off to look the sizes up only when you open the menu.')} />
         <Toggle k="mediaReuseInfo" label={t('Start video downloads faster')} help={t('On by default. When you pick a quality right after the sizes were looked up, the download reuses what was found then instead of asking the site again, so it starts a few seconds sooner. If that information has expired, the video is looked up again by itself.')} />
@@ -69,6 +70,7 @@ export function MediaSettings() {
         </Row>
         <Toggle k="embedMetadata" label={t('Embed metadata')} />
         <Toggle k="embedThumbnail" label={t('Embed thumbnail')} />
+        </MoreOptions>
       </Section>
       <Typography variant="body2" color="text.secondary" sx={{ px: 1 }}>
         {t('FFmpeg is needed for 1080p and above and for MP3. Install and update it under Components.')}

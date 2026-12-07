@@ -18,6 +18,7 @@ mod feeds;
 mod hostlimits;
 mod i18n;
 mod ipfilter;
+mod library;
 mod manager;
 mod media;
 mod model;
@@ -35,6 +36,7 @@ mod rss;
 mod secret;
 mod security;
 mod settings;
+mod share;
 mod shred;
 mod spinner;
 mod tor;
@@ -267,6 +269,8 @@ pub fn run() {
             commands::drag_out,
             commands::drag_out_supported,
             commands::open_path,
+            commands::open_source_page,
+            commands::share_game_choice,
             commands::language_list,
             commands::language_strings,
             commands::language_reload,
@@ -323,6 +327,12 @@ pub fn run() {
             commands::download_history,
             commands::download_history_remove,
             commands::download_history_clear,
+            commands::library_check,
+            commands::library_open,
+            commands::library_reveal,
+            commands::library_cleanup,
+            commands::library_trash,
+            commands::library_rule_hints,
             commands::backup_export,
             commands::backup_import,
             commands::background_store,

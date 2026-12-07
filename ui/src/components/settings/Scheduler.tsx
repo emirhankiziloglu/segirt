@@ -4,7 +4,7 @@ import type { Settings } from '../../types';
 import { t } from '../../lib/i18n';
 import { patchSettings } from '../../lib/store';
 import { Flex } from '../Flex';
-import { NumberField, Row, Section, SelectKey, Toggle, useSettings } from './kit';
+import { MoreOptions, NumberField, Row, Section, SelectKey, Toggle, useSettings } from './kit';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -62,6 +62,7 @@ export function SchedulerSettings() {
         >
           <NumberField k="maxConcurrent" min={1} max={32} width={100} />
         </Row>
+        <MoreOptions inside>
         <Toggle
           k="quickSmallFiles"
           label={t('Don’t make small files wait')}
@@ -80,8 +81,10 @@ export function SchedulerSettings() {
           </Flex>
         </Row>
         <Toggle k="resumeOnStartup" label={t('Continue unfinished downloads when Segirt starts')} />
+        </MoreOptions>
       </Section>
 
+      <MoreOptions>
       <Section
         title={t('Download scheduler')}
         description={t(
@@ -121,7 +124,7 @@ export function SchedulerSettings() {
           {t('The queue keeps its order and runs as many downloads at once as Connection → simultaneous downloads allows. “When downloads finish” can shut down or put the computer to sleep afterwards.')}
         </Typography>
       </Section>
-
+      </MoreOptions>
     </>
   );
 }

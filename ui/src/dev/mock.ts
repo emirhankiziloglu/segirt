@@ -58,6 +58,7 @@ const downloads: Download[] = [
   dl({ id: '4', name: 'konferans-kaydi-istanbul.mp4', category: 'video', status: 'queued', queuePos: 2, total: 1450 * MB }),
   dl({ id: '5', name: 'podcast-bolum-42.mp3', category: 'music', status: 'paused', total: 86 * MB, downloaded: 30 * MB }),
   dl({ id: '6', name: 'dataset-2026-q3.zip', category: 'archives', status: 'failed', total: 2200 * MB, downloaded: 900 * MB, error: 'Sunucu dosyanın değiştiğini bildirdi (ETag farklı); indirme baştan başlatılmalı' }),
+  dl({ id: '6b', name: 'kurulum-paketi-v4.zip', category: 'archives', status: 'failed', total: 1400 * MB, downloaded: 1010 * MB, linkExpired: true, referrer: 'https://files.example.com/paket/v4', error: 'the download link has expired. Start the download again on the page it came from: Segirt continues it from where it stopped' }),
   dl({ id: '7', name: 'manzara-fotograflari.zip', category: 'archives', status: 'completed', total: 340 * MB, downloaded: 340 * MB, completedAt: now - 600_000 }),
   dl({ id: '8', name: 'logo-taslak.png', category: 'images', status: 'completed', total: 2.4 * MB, downloaded: 2.4 * MB, completedAt: now - 7200_000 }),
   dl({ id: '9', name: 'sozlesme.docx', category: 'documents', status: 'completed', total: 0.3 * MB, downloaded: 0.3 * MB, completedAt: now - 86400_000 }),
@@ -149,7 +150,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   language_strings: () => TR,
   bridge_status: () => ({ running: true, port: 6871, error: null }),
   power_status: () => null,
-  get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false, monthBytes: 41.3e9, metered: /[?&]metered/.test(location.search) }),
+  get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false, monthBytes: 41.3e9, metered: /[?&]metered/.test(location.search), share: { limit: 9.4 * MB, capacity: 12.5 * MB, others: 0.9 * MB, activities: [{ kind: 'call', app: 'Discord', need: 256 * 1024 }, { kind: 'video', app: 'YouTube 1080p', need: 750_000 }], game: null } }),
   take_pending: () => [],
   browser_list: () => [
     { id: 'chrome', name: 'Google Chrome', engine: 'chromium', path: '', extensionsPage: 'chrome://extensions' },
@@ -209,6 +210,40 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     ];
     return { url, title: 'Mock site', isFile: false, contentType: 'text/html', links };
   },
+  download_history: () => {
+    const now = Date.now();
+    const H = 3_600_000;
+    const D = 24 * H;
+    const dl = 'C:\\Users\\Emir\\Downloads';
+    const item = (id: string, name: string, sub: string, host: string, page: string, category: string, size: number, ago: number, kind = 'http') => ({
+      id, name, url: `https://${host}/files/${encodeURIComponent(name)}`, size, kind, host, dir: `${dl}${sub}`, at: now - ago, page, category, path: `${dl}${sub}\\${name}`
+    });
+    return [
+      item('l1', 'Kuzey Yıldızı - 1. Bölüm.mp4', '\\Video', 'youtube.com', 'https://www.youtube.com/watch?v=abc', 'video', 812 * MB, 2 * H, 'media'),
+      item('l2', 'e-Fatura Kasım 2026.pdf', '\\Belgeler', 'turkiye.gov.tr', 'https://www.turkiye.gov.tr/fatura', 'documents', 184_000, 5 * H),
+      item('l3', 'VSCodeUserSetup-x64-1.107.exe', '\\Programlar', 'code.visualstudio.com', 'https://code.visualstudio.com/download', 'programs', 98 * MB, D + 3 * H),
+      item('l4', 'Tarkan - Kuzu Kuzu.m4a', '\\Müzik', 'youtube.com', 'https://www.youtube.com/watch?v=xyz', 'music', 6 * MB, D + 9 * H, 'media'),
+      item('l5', 'ubuntu-26.04-desktop-amd64.iso', '\\Arşivler', 'ubuntu.com', 'https://ubuntu.com/download/desktop', 'archives', 6200 * MB, 3 * D),
+      item('l6', 'tatil-fotograflari.zip', '\\Arşivler', 'drive.google.com', '', 'archives', 420 * MB, 4 * D),
+      item('l7', 'Sunum - Q4 planı.pptx', '\\Belgeler', 'teams.microsoft.com', '', 'documents', 12 * MB, 12 * D),
+      item('l8', 'manzara-4k.jpg', '\\Resimler', 'unsplash.com', 'https://unsplash.com/photos/manzara', 'images', 9 * MB, 40 * D),
+      item('l9', 'Steam Kurulum.exe', '\\Programlar', 'store.steampowered.com', 'https://store.steampowered.com/about/', 'programs', 2 * MB, 70 * D)
+    ];
+  },
+  library_check: (a) =>
+    (a.ids as string[]).map((id) => ({
+      id,
+      state: id === 'l7' ? 'missing' : id === 'l2' ? 'moved' : 'here',
+      path: id === 'l2' ? 'C:\\Users\\Emir\\Documents\\Faturalar\\e-Fatura Kasım 2026.pdf' : ''
+    })),
+  library_cleanup: () => [
+    { id: 'l5', name: 'ubuntu-26.04-desktop-amd64.iso', path: 'C:\\Users\\Emir\\Downloads\\Arşivler\\ubuntu-26.04-desktop-amd64.iso', size: 6200 * MB, at: Date.now() - 120 * 86_400_000, reason: 'old', detail: '' },
+    { id: 'l3', name: 'VSCodeUserSetup-x64-1.107.exe', path: 'C:\\Users\\Emir\\Downloads\\Programlar\\VSCodeUserSetup-x64-1.107.exe', size: 98 * MB, at: Date.now() - 2 * 86_400_000, reason: 'installed', detail: 'Microsoft Visual Studio Code (User)' },
+    { id: 'l9', name: 'Steam Kurulum.exe', path: 'C:\\Users\\Emir\\Downloads\\Programlar\\Steam Kurulum.exe', size: 2 * MB, at: Date.now() - 70 * 86_400_000, reason: 'installed', detail: 'Steam' },
+    { id: 'l6', name: 'tatil-fotograflari.zip', path: 'C:\\Users\\Emir\\Downloads\\Arşivler\\tatil-fotograflari.zip', size: 420 * MB, at: Date.now() - 4 * 86_400_000, reason: 'extracted', detail: 'C:\\Users\\Emir\\Downloads\\Arşivler\\tatil-fotograflari' }
+  ],
+  library_rule_hints: () => [{ key: 'host:turkiye.gov.tr', field: 'host', pattern: 'turkiye.gov.tr', target: 'C:\\Users\\Emir\\Documents\\Faturalar', count: 3 }],
+  library_trash: (a) => (a.ids as string[]).length,
   auto_backups: () => ['C:/Users/Emir/AppData/Roaming/com.segirt.downloadmanager/backups', []],
   disk_space: () => ({ free: 182 * 1024 * MB, total: 953 * 1024 * MB })
 };
