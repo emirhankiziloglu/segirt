@@ -2,7 +2,7 @@
 // and general (startup & shutdown). Appearance values are applied live by ui/src/appearance.ts via ThemeSync in main.tsx.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Button, Link, MenuItem, Select, Slider, Switch, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import { Check, Image as ImageIcon, List as ListIcon, LayoutGrid, Moon, Monitor, Sun, X } from 'lucide-react';
+import { Check, Image as ImageIcon, Moon, Monitor, Sun, X } from 'lucide-react';
 import type { Settings } from '../../types';
 import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
@@ -460,27 +460,6 @@ function BackgroundSection() {
   );
 }
 
-function SidebarSection() {
-  return (
-    <Section title={t('Sidebar')}>
-      <Toggle k="showStats" label={t('Show Statistics')} help={t('A page with daily and monthly totals, the most used sites and the space each category takes.')} />
-      <Toggle k="showHistory" label={t('Show the Library')} help={t('Everything you downloaded, with where it came from and where it is now.')} />
-      <Toggle k="showTags" label={t('Show Tags')} help={t('Your tags as filters in the sidebar.')} />
-      <Toggle k="sidebarContextMenu" label={t('Right-click menu in the sidebar')} help={t('On by default. Right-click an item, a group or a status to open, move, edit or remove it.')} />
-      <Row label={t('RSS and Create torrent')} help={t('Show them as rows like the rest of the sidebar or as tiles.')}>
-        <Choice
-          k="sidebarShortcuts"
-          label={t('RSS and Create torrent')}
-          options={[
-            { value: 'list', label: t('Rows'), icon: <ListIcon size={15} /> },
-            { value: 'tiles', label: t('Tiles'), icon: <LayoutGrid size={15} /> }
-          ]}
-        />
-      </Row>
-    </Section>
-  );
-}
-
 function TransparencySection() {
   const s = useSettings();
   const [materials, setMaterials] = useState<string[] | null>(null);
@@ -540,7 +519,6 @@ export function AppearanceSettings() {
         <ColorDetailsSection />
         <EffectsSection />
         <BackgroundSection />
-        <SidebarSection />
         <TransparencySection />
       </MoreOptions>
     </>

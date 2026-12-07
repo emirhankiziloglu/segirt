@@ -1,9 +1,9 @@
 import { useState, type ReactNode, type Ref } from 'react';
 import { Button, IconButton, InputAdornment, ListItemText, Menu, MenuItem, TextField, Divider, Tooltip, Typography } from '@mui/material';
-import { Check, ListOrdered, Magnet, MoreHorizontal, Pause, Play, Plus, Search, Square, Trash2, X } from 'lucide-react';
+import { Check, Link2, ListOrdered, Magnet, MoreHorizontal, Pause, Play, Plus, Search, Square, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
-import { openAdd, patchSettings, run, toast, useApp } from '../lib/store';
+import { goTo, openAdd, patchSettings, run, toast, useApp } from '../lib/store';
 import type { Download } from '../types';
 import { Flex } from './Flex';
 
@@ -162,7 +162,16 @@ export function Toolbar({ title, query, onQuery, searchRef, onCreateTorrent, onC
             <ListItemText>{t('Clear all…')}</ListItemText>
           </MenuItem>
         )}
-        {onCreateTorrent && <Divider />}
+        <Divider />
+        <MenuItem
+          onClick={() => {
+            close();
+            goTo('grabber');
+          }}
+        >
+          <Link2 size={16} />
+          <ListItemText>{t('Link grabber')}</ListItemText>
+        </MenuItem>
         {onCreateTorrent && (
           <MenuItem
             onClick={() => {

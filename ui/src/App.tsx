@@ -20,7 +20,9 @@ import { t } from './lib/i18n';
 import type { View } from './lib/model';
 import { closeAdd, dismissToast, goTo, initMain, openAdd as openAddDialog, openSettings, run, selectDownload, useApp } from './lib/store';
 import { TitleBar, TITLE_BAR_HEIGHT } from './components/TitleBar';
-import { Sidebar, matchesView, viewTitle } from './components/Sidebar';
+import { Sidebar } from './components/SidebarSlim';
+import { ViewFilter } from './components/ViewFilter';
+import { matchesView, viewTitle } from './lib/views';
 import { Toolbar } from './components/Toolbar';
 import { CommandPalette } from './components/CommandPalette';
 import { CategoryDialog } from './components/CategoryDialog';
@@ -195,8 +197,6 @@ export function App() {
           setView(v);
           goTo('downloads');
         }}
-        onCreateTorrent={() => setCreateTorrent(true)}
-        onEditCategory={(i) => setCategoryEdit(i)}
       />
       <Box
         component="main"
@@ -259,6 +259,7 @@ export function App() {
                 )
               }
             />
+            <ViewFilter view={view} onView={(v) => setView(v)} />
 
             <Box sx={{ flex: 1, minHeight: 0, mx: 6, mb: 4 }}>
               <Box

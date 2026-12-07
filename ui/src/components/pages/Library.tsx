@@ -3,12 +3,12 @@
 // by when they arrived. Backed by the download history (extras.rs) and library.rs.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputAdornment, TextField, Tooltip, Typography } from '@mui/material';
-import { Download as DownloadIcon, FileQuestion, FolderOpen, Globe, Library, Search, SearchX, Trash2, X } from 'lucide-react';
+import { BarChart3, Download as DownloadIcon, FileQuestion, FolderOpen, Globe, Library, Search, SearchX, Trash2, X } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { t, tc, locale } from '../../lib/i18n';
 import { bytes, count, extension } from '../../lib/format';
 import { CATEGORIES, PROGRAM_FILE, categoryInfo, type CategoryInfo } from '../../lib/model';
-import { openAdd, patchSettings, run, toast, useApp } from '../../lib/store';
+import { goTo, openAdd, patchSettings, run, toast, useApp } from '../../lib/store';
 import type { Category, CleanupItem, HistoryItem, LibraryFileState, RuleHint } from '../../types';
 import { shadow } from '../../theme';
 import { EmptyState, IconBox, StatusBadge } from '../common';
@@ -224,6 +224,9 @@ export function LibraryPage() {
             {totalSize > 0 ? ` · ${bytes(totalSize)}` : ''}
           </Typography>
         </Box>
+        <Button startIcon={<BarChart3 size={16} />} onClick={() => goTo('stats')} sx={{ color: 'text.secondary' }}>
+          {t('Statistics')}
+        </Button>
         <TextField
           value={search}
           onChange={(e) => setSearch(e.target.value)}
