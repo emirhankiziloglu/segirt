@@ -471,7 +471,7 @@ impl Default for Settings {
             open_folder_when_done: false,
             auto_retry_minutes: 0,
             auto_retry_max: 3,
-            auto_clear_days: 0,
+            auto_clear_days: 1,
             min_free_gb: 1,
             seed_after_complete: true,
             seed_ratio: 2.0,
@@ -731,6 +731,15 @@ impl Settings {
         if self.settings_version < 11 && self.sidebar_hidden.is_empty() && self.sidebar_layout.is_empty() {
             // A sidebar nobody customised gets the quieter default.
             self.sidebar_hidden = QUIET_SIDEBAR.iter().map(|s| s.to_string()).collect();
+        }
+        if self.settings_version < 12 {
+            // The download list is for what is downloading; finished files live in the Library.
+            if !self.sidebar_hidden.iter().any(|h| h == "group:categories") {
+                self.sidebar_hidden.push("group:categories".into());
+            }
+            if self.auto_clear_days == 0 && self.history_enabled {
+                self.auto_clear_days = 1;
+            }
         }
         self.category_folders.retain(|_, v| !v.trim().is_empty());
         for c in &mut self.custom_categories {
@@ -1004,11 +1013,12 @@ pub struct RssRule {
     pub start_paused: bool,
 }
 
-pub const SETTINGS_VERSION: u32 = 11;
+pub const SETTINGS_VERSION: u32 = 12;
 
 /// Sidebar rows Segirt hides until the user shows them (edit mode → eye): the rarely used
-/// status filters, the Sources group and two shortcuts that live elsewhere too.
-pub const QUIET_SIDEBAR: [&str; 5] = ["create", "extension", "group:sources", "status:paused", "status:queued"];
+/// status filters, the Sources group, two shortcuts that live elsewhere too, and the categories
+/// (finished files are filtered by category in the Library; category folders work regardless).
+pub const QUIET_SIDEBAR: [&str; 6] = ["create", "extension", "group:categories", "group:sources", "status:paused", "status:queued"];
 
 const QUIET_EFFECTS: [&str; 7] = [
     "accents",
@@ -1624,6 +1634,32 @@ mod tests {
             !s.download_dir.is_empty(),
             list.len()
         );
+    }
+
+    #[test]
+    fn older_settings_get_the_quieter_sidebar_and_a_short_list() {
+        let old = Settings {
+            settings_version: 11,
+            sidebar_hidden: vec!["create".into()],
+            auto_clear_days: 0,
+            ..Settings::default()
+        }
+        .normalized();
+        assert!(old.sidebar_hidden.iter().any(|h| h == "group:categories"));
+        assert!(old.sidebar_hidden.iter().any(|h| h == "create"), "the user's own choices stay");
+        assert_eq!(old.auto_clear_days, 1);
+        // Without the Library, finished downloads are not cleared from the list by themselves.
+        let no_library = Settings {
+            settings_version: 11,
+            auto_clear_days: 0,
+            history_enabled: false,
+            ..Settings::default()
+        }
+        .normalized();
+        assert_eq!(no_library.auto_clear_days, 0);
+        // Already migrated: a user's "never" stays.
+        let chosen = Settings { auto_clear_days: 0, ..Settings::default() }.normalized();
+        assert_eq!(chosen.auto_clear_days, 0);
     }
 
     #[test]

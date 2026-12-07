@@ -15,7 +15,7 @@ export function AutomationSettings() {
       </Section>
       <Section title={t('When a download finishes')}>
         <Toggle k="openFolderWhenDone" label={t('Open the folder when a download finishes')} help={t('Shows the finished file in its folder. When many downloads finish together, each folder opens only once a minute.')} />
-        <Row label={t('Remove finished downloads from the list after (days)')} help={t('Keeps the list short. Only the entries are removed, the files stay. Seeding torrents are kept. 0 = never.')} htmlFor="set-autoClearDays">
+        <Row label={t('Remove finished downloads from the list after (days)')} help={t('1 day by default. The list is for what is downloading: finished downloads stay in the Library and their files stay where they are. Seeding torrents are kept. 0 = never.')} htmlFor="set-autoClearDays">
           <NumberField k="autoClearDays" min={0} max={3650} width={110} />
         </Row>
         <Row label={t('Run a program when a download finishes')} help={t('Placeholders: {file}, {dir}, {name}, {url}. Example: an antivirus scan or a script that moves the file.')} htmlFor="set-onCompleteCommand">
