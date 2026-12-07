@@ -19,6 +19,7 @@ import { api } from './lib/api';
 import { t } from './lib/i18n';
 import type { View } from './lib/model';
 import { closeAdd, dismissToast, goTo, initMain, openAdd as openAddDialog, openSettings, run, selectDownload, useApp } from './lib/store';
+import { TitleBar, TITLE_BAR_HEIGHT } from './components/TitleBar';
 import { Sidebar, matchesView, viewTitle } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { CommandPalette } from './components/CommandPalette';
@@ -184,6 +185,7 @@ export function App() {
 
   return (
     <Box sx={(t) => ({ display: 'flex', height: '100vh', bgcolor: t.vars.palette.background.frame })}>
+      <TitleBar />
       <Sidebar
         view={view as View}
         page={page}
@@ -202,6 +204,7 @@ export function App() {
           minWidth: 0,
           m: 2,
           ml: 0,
+          mt: `${TITLE_BAR_HEIGHT}px`,
           borderRadius: '20px',
           bgcolor: t.vars.palette.background.default,
           outline: `1px solid ${t.vars.palette.line.main}`,

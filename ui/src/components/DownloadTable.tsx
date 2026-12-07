@@ -350,7 +350,7 @@ function FileBadge({ d, checked }: { d: Download; checked: boolean }) {
         <Box component="img" src={d.media.thumbnail} alt="" sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
       </Box>
     );
-  return <IconBox icon={cat.icon} size={34} />;
+  return <IconBox icon={cat.icon} size={34} color={cat.color} />;
 }
 
 /* ---------- drag the finished file out of the window ---------- */
@@ -519,7 +519,7 @@ const Row = memo(function Row({
       onKeyDown={onKey}
       aria-label={`${d.name}, ${st.label}`}
       aria-selected={checked || selected}
-      sx={{ cursor: 'default', '& td': { height: 60 }, '&:hover .row-check': { opacity: 1 }, '& .row-actions': { opacity: selected || checked || menu ? 1 : 0, transition: 'opacity 120ms' }, '&:hover .row-actions, &:focus-within .row-actions': { opacity: 1 } }}
+      sx={{ cursor: 'default', '& td': { height: 60 }, '&:hover .row-check': { opacity: 1 }, '& .row-actions > *': { opacity: selected || checked || menu ? 1 : 0, transition: 'opacity 120ms' }, '&:hover .row-actions > *, &:focus-within .row-actions > *': { opacity: 1 } }}
     >
       <TableCell padding="none" sx={{ width: 40, pl: 1 }} onClick={stop}>
         <Checkbox

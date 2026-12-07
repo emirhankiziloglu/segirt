@@ -190,6 +190,9 @@ pub fn run() {
             tray::start_animation(&handle);
             if let Some(w) = handle.get_webview_window("main") {
                 appearance::apply_settings(&w, &settings);
+                // The main window draws its own title bar (decorations: false in tauri.conf.json).
+                #[cfg(windows)]
+                notice::round_corners(&w);
             }
 
             let minimized =

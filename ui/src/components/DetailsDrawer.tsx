@@ -28,6 +28,7 @@ import { t, tc } from '../lib/i18n';
 import { bytes, dateTime, duration, percent, percentText, speed } from '../lib/format';
 import { categoryInfo, priorityLabel } from '../lib/model';
 import { run, useApp } from '../lib/store';
+import { TITLE_BAR_HEIGHT } from './TitleBar';
 import { Field, IconBox, StatusBadge } from './common';
 import { primaryAction } from './DownloadTable';
 import { Flex } from './Flex';
@@ -502,7 +503,8 @@ export function DetailsDrawer({
       onClose={onClose}
       slotProps={{
         paper: {
-          sx: { width: wide ? 680 : 480, maxWidth: '100vw', borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
+          // starts below the window's title bar so its caption buttons stay reachable
+          sx: { width: wide ? 680 : 480, maxWidth: '100vw', top: TITLE_BAR_HEIGHT, height: `calc(100% - ${TITLE_BAR_HEIGHT}px)`, borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
           'aria-label': t('Download details')
         } as object
       }}
@@ -513,7 +515,7 @@ export function DetailsDrawer({
             {d.media?.thumbnail ? (
               <Box component="img" src={d.media.thumbnail} alt="" sx={{ width: 40, height: 40, borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }} />
             ) : (
-              <IconBox icon={categoryInfo(d.category).icon} size={40} />
+              <IconBox icon={categoryInfo(d.category).icon} size={40} color={categoryInfo(d.category).color} />
             )}
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography variant="h6" sx={{ overflowWrap: 'anywhere' }} className="selectable">

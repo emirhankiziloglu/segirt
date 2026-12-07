@@ -29,7 +29,11 @@ export function StatusBadge({ tone, label }: { tone: StatusTone; label: string }
   );
 }
 
-export function IconBox({ icon: Icon, size = 34, active = false }: { icon: LucideIcon; size?: number; active?: boolean }) {
+/**
+ * Rounded icon tile. With `color` (a category's colour) the icon takes that colour on a light tint of it,
+ * and when active the tile fills with the colour; without it the tile stays neutral.
+ */
+export function IconBox({ icon: Icon, size = 34, active = false, color }: { icon: LucideIcon; size?: number; active?: boolean; color?: string }) {
   return (
     <Box
       aria-hidden
@@ -40,9 +44,20 @@ export function IconBox({ icon: Icon, size = 34, active = false }: { icon: Lucid
         borderRadius: '10px',
         display: 'grid',
         placeItems: 'center',
-        color: active ? t.vars.palette.primary.contrastText : t.vars.palette.text.secondary,
-        bgcolor: active ? t.vars.palette.primary.main : t.vars.palette.background.muted,
-        transition: 'background-color 120ms, color 120ms'
+        transition: 'background-color 120ms, color 120ms',
+        ...(color
+          ? {
+              color: active ? '#FFFFFF' : `color-mix(in srgb, ${color} 82%, black)`,
+              bgcolor: active ? color : `color-mix(in srgb, ${color} 14%, transparent)`,
+              ...t.applyStyles('dark', {
+                color: active ? '#0C0C0E' : color,
+                bgcolor: active ? color : `color-mix(in srgb, ${color} 18%, transparent)`
+              })
+            }
+          : {
+              color: active ? t.vars.palette.primary.contrastText : t.vars.palette.text.secondary,
+              bgcolor: active ? t.vars.palette.primary.main : t.vars.palette.background.muted
+            })
       })}
     >
       <Icon size={Math.round(size * 0.5)} strokeWidth={1.9} />

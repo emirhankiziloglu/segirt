@@ -49,8 +49,9 @@ pub fn dark(app: &AppHandle) -> bool {
     }
 }
 
+/// Windows 11 rounded corners for a window without the system frame (Windows 10 ignores it).
 #[cfg(windows)]
-fn round_corners(window: &tauri::WebviewWindow) {
+pub(crate) fn round_corners(window: &tauri::WebviewWindow) {
     use windows_sys::Win32::Graphics::Dwm::{
         DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
     };

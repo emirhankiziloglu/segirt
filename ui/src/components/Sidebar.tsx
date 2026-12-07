@@ -62,7 +62,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { ROW_DRAG_OVER, ROW_DROP } from './rowDrag';
 import type { CustomCategory, Download, Kind, Settings, SidebarGroup } from '../types';
-import { CATEGORIES, inView, type Page, type View } from '../lib/model';
+import { CATEGORIES, customCategoryColor, inView, type Page, type View } from '../lib/model';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { bytes, count } from '../lib/format';
@@ -190,6 +190,8 @@ interface Row {
   tool: boolean;
   /** Category id that downloads can be dropped on (video, custom:Name ...). */
   dropKey?: string;
+  /** Icon colour (categories only). */
+  color?: string;
 }
 
 interface MenuState {
@@ -210,7 +212,8 @@ function NavButton({
   dot,
   dropOver,
   onContextMenu,
-  trailing
+  trailing,
+  color
 }: {
   icon: LucideIcon;
   label: string;
@@ -221,6 +224,7 @@ function NavButton({
   dropOver?: boolean;
   onContextMenu?: (e: ReactMouseEvent) => void;
   trailing?: React.ReactNode;
+  color?: string;
 }) {
   return (
     <ListItemButton
@@ -243,7 +247,7 @@ function NavButton({
         }
       })}
     >
-      <IconBox icon={icon} size={26} active={active} />
+      <IconBox icon={icon} size={26} active={active} color={color} />
       <Typography variant="body1" sx={{ flex: 1, minWidth: 0, fontWeight: active ? 650 : 500 }} noWrap>
         {label}
       </Typography>
@@ -383,7 +387,7 @@ export function Sidebar({
       map[v] = { id: v, label: t(k.label), short: t(k.label), icon: k.icon, on: onDownloads && view === (v as View), go: () => toggleGo(v), count: counts[v] ?? 0, tool: false };
     }
     for (const c of CATEGORIES) {
-      map[`cat:${c.key}`] = { id: `cat:${c.key}`, label: t(c.label), short: t(c.label), icon: c.icon, on: onDownloads && view === c.key, go: () => toggleGo(c.key), count: counts[`cat:${c.key}`], tool: false, dropKey: c.key };
+      map[`cat:${c.key}`] = { id: `cat:${c.key}`, label: t(c.label), short: t(c.label), icon: c.icon, on: onDownloads && view === c.key, go: () => toggleGo(c.key), count: counts[`cat:${c.key}`], tool: false, dropKey: c.key, color: c.color };
     }
     customCategories.forEach((c, i) => {
       const v = `custom:${c.name}`;
@@ -392,6 +396,7 @@ export function Sidebar({
         label: c.name,
         short: c.name,
         icon: CUSTOM_ICONS[c.icon ?? ''] ?? Folder,
+        color: customCategoryColor(c.name, c.icon),
         on: onDownloads && view === (v as View),
         go: () => toggleGo(v),
         count: counts[`cat:${v}`],
@@ -730,6 +735,7 @@ export function Sidebar({
         ) : (
           <NavButton
             icon={row.icon}
+            color={row.color}
             label={row.label}
             n={row.count}
             dot={row.dot}
