@@ -8,7 +8,7 @@ import { api } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { patchSettings, run, saveSettings, toast, useApp } from '../../lib/store';
 import { Flex } from '../Flex';
-import { NumberField, Row, Section, Toggle, useSettings } from './kit';
+import { NumberField, Row, Section, SelectKey, Toggle, useSettings } from './kit';
 
 /** Which browser family an approved extension origin belongs to. */
 function extensionBrowser(origin: string) {
@@ -93,6 +93,15 @@ export function BrowserSettings() {
       </Section>
 
       <Section title={t('Download window')}>
+        <Row label={t('Look of the download windows')} help={t('“Like my browser” gives the start, progress and finished windows the look of the browser the download came from (Chrome, Edge, Firefox, Brave, Opera or Opera GX), or of Windows’ default browser.')} htmlFor="set-windowStyle">
+          <SelectKey
+            k="windowStyle"
+            options={[
+              { value: 'browser', label: t('Like my browser') },
+              { value: 'segirt', label: t('Segirt') }
+            ]}
+          />
+        </Row>
         <Toggle
           k="progressWindow"
           label={t('Show a progress window for each browser download')}

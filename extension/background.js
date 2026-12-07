@@ -403,12 +403,25 @@ async function cookiesFor(urls) {
   return [...seen.values()];
 }
 
+// Which browser this is, so Segirt's download windows can take its look.
+function detectBrowser() {
+  if (chrome.runtime.getURL('').startsWith('moz-extension:')) return 'firefox';
+  const brands = (navigator.userAgentData?.brands ?? []).map((b) => b.brand.toLowerCase());
+  if (brands.some((b) => b.includes('opera gx'))) return 'operagx';
+  if (brands.some((b) => b === 'opera') || / OPR\//.test(navigator.userAgent)) return 'opera';
+  if (brands.some((b) => b.includes('edge')) || / Edg\//.test(navigator.userAgent)) return 'edge';
+  if (navigator.brave || brands.some((b) => b === 'brave')) return 'brave';
+  return 'chrome';
+}
+const BROWSER = detectBrowser();
+
 async function send(req) {
   const cookieUrls = [req.url, req.referrer];
   if (req.kind === 'media' && hostOf(req.url).includes('instagram.com')) cookieUrls.push('https://www.instagram.com/');
   if (req.kind === 'media' && (hostOf(req.url).includes('youtube.com') || hostOf(req.url) === 'youtu.be')) cookieUrls.push('https://www.youtube.com/');
   const body = {
     userAgent: navigator.userAgent,
+    browser: BROWSER,
     ...req,
     cookies: req.url.startsWith('magnet:') ? [] : await cookiesFor(cookieUrls)
   };

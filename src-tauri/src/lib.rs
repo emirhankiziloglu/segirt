@@ -4,6 +4,7 @@ mod appearance;
 mod askwin;
 mod bridge;
 mod browsers;
+mod browserskin;
 mod captcha;
 mod clicknload;
 mod clipboard;
@@ -292,6 +293,7 @@ pub fn run() {
             commands::move_in_queue,
             commands::set_priority,
             commands::set_queue,
+            commands::default_browser,
             commands::queue_start,
             commands::queue_stop,
             commands::power_status,

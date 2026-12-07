@@ -132,6 +132,9 @@ pub struct Settings {
     pub scheduler_scope: String,
     /// Named queues next to the main one (IDM style): own concurrency and own schedule.
     pub queues: Vec<QueueDef>,
+    /// Look of the download windows: "browser" follows the browser that sent the download
+    /// (or Windows' default browser), "segirt" keeps Segirt's own look.
+    pub window_style: String,
     pub site_logins: Vec<SiteLogin>,
     pub site_limits: Vec<SiteLimit>,
     pub server_exceptions: Vec<ServerException>,
@@ -380,6 +383,7 @@ impl Default for Settings {
             scheduler_days: vec![0, 1, 2, 3, 4, 5, 6],
             scheduler_scope: "later".into(),
             queues: Vec::new(),
+            window_style: "browser".into(),
             site_logins: Vec::new(),
             site_limits: Vec::new(),
             server_exceptions: Vec::new(),
@@ -758,6 +762,9 @@ impl Settings {
         self.scheduler_days.sort_unstable();
         self.scheduler_days.dedup();
         self.queues = normalize_queues(std::mem::take(&mut self.queues));
+        if self.window_style != "segirt" {
+            self.window_style = "browser".into();
+        }
         for (t, fallback) in [
             (&mut self.scheduler_start, "02:00"),
             (&mut self.scheduler_stop, "08:00"),

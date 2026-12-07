@@ -1304,7 +1304,12 @@ impl Manager {
         if queue.is_some() {
             req.start_paused = true;
         }
+        let browser = crate::browserskin::normalize(req.browser.as_deref());
         let id = self.add_new(req).await?;
+        if browser.is_some() && !id.is_empty() {
+            self.with_entry(&id, |e| e.rec.browser = browser.clone());
+            self.mark_dirty();
+        }
         if queue.is_some() && !id.is_empty() {
             self.with_entry(&id, |e| e.rec.queue = queue.clone());
             self.mark_dirty();
@@ -4645,6 +4650,7 @@ fn blank_record(url: &str) -> DownloadRecord {
         queue_order: now_ms(),
         priority: 0,
         queue: None,
+        browser: None,
         media: None,
         torrent: None,
         sha256_expected: None,

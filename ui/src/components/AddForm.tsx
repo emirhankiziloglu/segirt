@@ -39,7 +39,7 @@ const ARCHIVE_NAME = /\.(zip|zipx|jar|war|ear|apk|apks|xapk|aab|ipa|xpi|crx|whl|
 const ARCHIVE_TYPE = /zip|iso9660|x-iso|x-tar|x-7z|x-rar|vnd\.rar|java-archive|android\.package|epub|openxmlformats|opendocument/i;
 const GIB = 1024 ** 3;
 
-function guessCategory(name: string, overrides: Record<string, string[]>): string {
+export function guessCategory(name: string, overrides: Record<string, string[]>): string {
   const ext = extension(name);
   for (const [k, list] of Object.entries(overrides)) if (list.includes(ext)) return k;
   const hit = CATEGORIES.find((c) => c.defaults.includes(ext) && !overrides[c.key]);

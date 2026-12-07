@@ -9,6 +9,7 @@ import { t } from '../lib/i18n';
 import { PROGRAM_FILE } from '../lib/model';
 import { initSecondary, useApp } from '../lib/store';
 import { shadow, type StatusTone } from '../theme';
+import { useWindowSkin } from './WindowFrame';
 import { Flex } from '../components/Flex';
 
 const TONE: Record<Notice['tone'], StatusTone> = { accent: 'info', ok: 'success', warn: 'pending', bad: 'danger' };
@@ -60,7 +61,19 @@ export function NoticeWindow() {
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const hovered = useRef(new Set<number>());
   const alarmed = useRef(new Set<number>());
+  const [browsers, setBrowsers] = useState<Record<string, string | null | undefined>>({});
   useApp((s) => s.langRev);
+  // The cards take the look of the browser the newest download came from.
+  const newest = [...notices].reverse().find((n) => n.download);
+  useWindowSkin(newest?.download ? browsers[newest.download] : null);
+  useEffect(() => {
+    const missing = notices.some((n) => n.download && !(n.download in browsers));
+    if (!missing) return;
+    api
+      .downloads()
+      .then((list) => setBrowsers(Object.fromEntries(list.map((d) => [d.id, d.browser ?? null]))))
+      .catch(() => {});
+  }, [notices, browsers]);
 
   const dismiss = useCallback(async (id: number) => {
     clearTimeout(timers.current.get(id));
@@ -270,69 +283,56 @@ export function NoticeWindow() {
             onMouseLeave={() => hold(n, false)}
             onClick={() => show(n)}
             sx={(th) => ({
-              p: 4,
-              borderRadius: '14px',
+              px: 3,
+              py: 2.5,
+              borderRadius: 'var(--skin-radius)',
               cursor: 'pointer',
               bgcolor: th.vars.palette.background.paper,
               boxShadow: shadow.menu,
               border: `1px solid ${th.vars.palette.line.main}`,
-              borderLeft: `3px solid ${th.vars.palette.status[tone].fg}`,
               '&:hover': { bgcolor: th.vars.palette.background.muted }
             })}
           >
-            <Flex direction="row" spacing={3} alignItems="flex-start">
-              <Box sx={(th) => ({ width: 34, height: 34, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', color: th.vars.palette.status[tone].fg, bgcolor: th.vars.palette.status[tone].bg })}>
-                <Icon size={17} />
+            <Flex direction="row" spacing={2.5} alignItems="center">
+              <Box sx={(th) => ({ width: 28, height: 28, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', color: th.vars.palette.status[tone].fg, bgcolor: th.vars.palette.status[tone].bg })}>
+                <Icon size={15} />
               </Box>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="caption" color="text.secondary" component="div">
-                  Segirt
+                <Typography variant="subtitle2" noWrap>
+                  {n.title}
                 </Typography>
-                <Typography variant="subtitle2">{n.title}</Typography>
                 {n.body && (
-                  <Typography variant="body2" color="text.secondary" title={n.body} sx={{ overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                  <Typography variant="body2" color="text.secondary" title={n.body} noWrap>
                     {n.body}
                   </Typography>
                 )}
-                {n.kind === 'done' && n.download && (
-                  <Flex direction="row" spacing={1} sx={{ mt: 2 }}>
-                    <Button
-                      size="small"
-                      variant="contained"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        open(n);
-                      }}
-                    >
-                      {t('Open')}
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<FolderOpen size={14} />}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        folder(n);
-                      }}
-                    >
-                      {t('Show in folder')}
-                    </Button>
-                  </Flex>
-                )}
-                {n.kind !== 'done' && n.download && (
-                  <Button
+              </Box>
+              {n.kind === 'done' && n.download && (
+                <>
+                  <IconButton
                     size="small"
-                    variant="outlined"
-                    sx={{ mt: 2 }}
+                    aria-label={t('Show in folder')}
+                    title={t('Show in folder')}
                     onClick={(e) => {
                       e.stopPropagation();
-                      show(n);
+                      folder(n);
+                    }}
+                    sx={{ borderRadius: 'var(--skin-button)' }}
+                  >
+                    <FolderOpen size={16} />
+                  </IconButton>
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      open(n);
                     }}
                   >
-                    {t('Show')}
+                    {t('Open')}
                   </Button>
-                )}
-              </Box>
+                </>
+              )}
               <IconButton
                 size="small"
                 aria-label={t('Close')}

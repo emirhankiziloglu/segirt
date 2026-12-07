@@ -178,6 +178,10 @@ pub struct DownloadRecord {
     /// Named queue id (settings.queues); None is the main queue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub queue: Option<String>,
+    /// Browser that sent the download (chrome, edge, firefox, brave, opera, operagx); the
+    /// download windows take its look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
     #[serde(default)]
     pub media: Option<MediaOptions>,
     #[serde(default)]
@@ -279,6 +283,8 @@ pub struct AddRequest {
     pub later: bool,
     /// Named queue to put the download in (None = main queue).
     pub queue: Option<String>,
+    /// Browser the extension runs in, so Segirt's windows can look like it.
+    pub browser: Option<String>,
     pub mirrors: Vec<String>,
     pub tags: Vec<String>,
     pub login_user: Option<String>,

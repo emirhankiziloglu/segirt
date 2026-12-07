@@ -997,6 +997,12 @@ pub fn set_priority(mgr: Mgr<'_>, ids: Vec<String>, priority: i8) -> R<()> {
     mgr.set_priority(&ids, priority).map_err(anyhow_err)
 }
 
+/// Windows' default browser (chrome, edge, firefox, brave, opera, operagx), if Segirt knows it.
+#[tauri::command]
+pub fn default_browser() -> Option<String> {
+    crate::browserskin::default_browser().map(str::to_string)
+}
+
 /// Moves downloads to a named queue, or back to the main queue with `None` / "main".
 #[tauri::command]
 pub fn set_queue(mgr: Mgr<'_>, ids: Vec<String>, queue: Option<String>) -> R<()> {

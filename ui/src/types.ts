@@ -43,6 +43,8 @@ export interface Download {
   priority: number;
   /** Named queue id; absent = main queue. */
   queue?: string | null;
+  /** Browser that sent the download (chrome, edge, firefox, brave, opera, operagx). */
+  browser?: string | null;
   media: {
     quality: string;
     playlist: boolean;
@@ -112,6 +114,8 @@ export interface QueueDef {
 
 export interface Settings {
   queues: QueueDef[];
+  /** Look of the download windows: the user's browser, or Segirt's own. */
+  windowStyle: 'browser' | 'segirt';
   language: string;
   theme: 'system' | 'dark' | 'light';
   accentColor: string;
@@ -436,6 +440,8 @@ export interface SiteLogin {
 }
 
 export interface AddRequest {
+  /** Browser the extension runs in (sent by the extension). */
+  browser?: string | null;
   /** Named queue id (settings.queues); absent = main queue. */
   queue?: string | null;
   allowDuplicate?: boolean;

@@ -153,6 +153,7 @@ export const api = {
     invoke<boolean>('apply_appearance', { theme, transparency, material, tint }),
   setupExtension: (browser: string, store = false) => invoke<string>('setup_extension', { browser, store }),
   quit: () => invoke<void>('quit_app'),
+  defaultBrowser: () => invoke<string | null>('default_browser'),
   setQueue: (ids: string[], queue: string | null) => invoke<void>('set_queue', { ids, queue }),
   queueStart: (queue: string) => invoke<number>('queue_start', { queue }),
   queueStop: (queue: string) => invoke<number>('queue_stop', { queue }),

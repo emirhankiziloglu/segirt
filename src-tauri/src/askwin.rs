@@ -8,8 +8,11 @@ use tauri::{AppHandle, Manager, WebviewUrl, WindowEvent};
 use crate::model::AddRequest;
 
 pub const PREFIX: &str = "ask-";
-const WIDTH: f64 = 560.0;
-const HEIGHT: f64 = 600.0;
+// The start window grows itself when "More options" opens.
+const WIDTH: f64 = 440.0;
+const HEIGHT: f64 = 330.0;
+const PROGRESS_WIDTH: f64 = 420.0;
+const PROGRESS_HEIGHT: f64 = 196.0;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static REQUESTS: Mutex<Option<HashMap<u64, AddRequest>>> = Mutex::new(None);
@@ -42,8 +45,11 @@ pub fn open_progress(app: &AppHandle, id: &str) {
             WebviewUrl::App(format!("index.html#ask={key}").into()),
         )
         .title("Segirt")
-        .inner_size(560.0, 420.0)
-        .min_inner_size(440.0, 300.0)
+        // Frameless: the page draws a title bar in the look of the user's browser.
+        .inner_size(PROGRESS_WIDTH, PROGRESS_HEIGHT)
+        .decorations(false)
+        .shadow(true)
+        .resizable(false)
         .background_color(background)
         .transparent(see_through)
         .always_on_top(true)
@@ -193,7 +199,9 @@ pub fn open(app: &AppHandle, req: AddRequest) {
         )
         .title("Segirt")
         .inner_size(WIDTH, HEIGHT)
-        .min_inner_size(440.0, 300.0)
+        .decorations(false)
+        .shadow(true)
+        .resizable(false)
         .center()
         .background_color(background)
         .transparent(see_through)

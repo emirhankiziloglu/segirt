@@ -127,7 +127,7 @@ const TR = parseIni(trIni);
 
 const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   get_bootstrap: () => ({ settings, downloads, version: '1.1.0', platform: 'windows', arch: 'x86_64', dataDir: '', toolsDir: '' }),
-  get_downloads: () => downloads,
+  get_downloads: () => downloads.map((d) => ({ ...d, browser: new URLSearchParams(location.search).get('browser') ?? undefined })),
   get_settings: () => settings,
   save_settings: (a) => (settings = a.settings as Settings),
   language_strings: () => TR,
@@ -143,6 +143,25 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   probe_url: () => ({ kind: 'http', url: '', filename: 'ornek-dosya.zip', total: 734 * MB, resumable: true, service: null, contentType: 'application/zip', sha256: null, sha256Source: null, error: null }),
   find_duplicate: () => null,
   add_download: () => 'new',
+  // Download windows: ?browser=chrome|edge|firefox|brave|opera|operagx and ?progress=<id> pick what to show.
+  ask_request: () => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('progress')) return null;
+    return [{ url: 'https://files.example.com/raporlar/yillik-rapor-2026.pdf', filename: 'yillik-rapor-2026.pdf', total: 24.6 * MB, kind: 'auto', browser: q.get('browser') ?? 'chrome' }, settings];
+  },
+  ask_progress: () => {
+    const q = new URLSearchParams(location.search);
+    return q.get('progress') ? [q.get('progress'), settings] : null;
+  },
+  ask_started: () => null,
+  default_browser: () => 'edge',
+  notice_list: () =>
+    new URLSearchParams(location.search).get('notice')
+      ? [
+          { id: 1, kind: 'done', title: 'Download complete', body: 'manzara-fotograflari.zip', download: '7', tone: 'ok' },
+          { id: 2, kind: 'started', title: 'Download started', body: 'ubuntu-24.04.2-desktop-amd64.iso', download: '1', tone: 'accent' }
+        ]
+      : [],
   // A small fake site for the site grabber: /docs/ links to two levels of pages, files and another site.
   scan_page: (a) => {
     const url = String(a.url);

@@ -8,6 +8,7 @@ import { api, errorText } from '../lib/api';
 import { t, tc } from '../lib/i18n';
 import { bytes, extension, hostOf } from '../lib/format';
 import { initSecondary, useApp } from '../lib/store';
+import { useWindowSkin } from './WindowFrame';
 import { StatusBadge } from '../components/common';
 import { Flex } from '../components/Flex';
 import { PROGRAM_FILE_FULL, isDisguised, signatureView } from '../components/details/lib';
@@ -18,6 +19,7 @@ const close = () => win.close().catch(() => win.destroy());
 /** Asks before Segirt starts a downloaded program or opens a file that could be harmful. */
 export function ConfirmWindow() {
   const [item, setItem] = useState<Download | null>(null);
+  useWindowSkin(item?.browser);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const settings = useApp((s) => s.settings);
