@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;font:13px 'Segoe UI',sans-serif;background:#1f1f1f;color:#eee}
+header{padding:16px 24px;background:#141414}h1{margin:0 0 4px;font-size:18px;font-weight:600}p{margin:0;color:#aaa;font-size:12px}
+.row{display:flex;align-items:center;gap:26px;padding:12px 24px;border-top:1px solid #2c2c2c}.row.light{background:#f3f3f3;color:#222;border-color:#ddd}
+.name{width:150px}.name b{display:block;font-size:14px}.name span{font-size:11px;opacity:.7}
+img{display:block}
+</style></head><body><header><h1>Segirt logo: seçenekler</h1><p>256 · 64 · 32 · 24 · 16 px, koyu ve açık görev çubuğu zemini</p></header><div id="o"></div>
+<script>
+const items=[['segirt-sekme.svg','Seğirten taş','önerilen (Claude)'],['../round2/sekme.svg','Sekme v2','Codex tur 2'],['../round2/segirt.svg','Sıçrayış S','Codex tur 2'],['../../segirt-mark.svg','Mevcut','şu anki logo']];
+let h='';for(const bg of ['dark','light'])for(const [f,n,d] of items)h+=`<div class="row ${bg}"><div class="name"><b>${n}</b><span>${d}</span></div>${[256,64,32,24,16].map(s=>`<img src="${f}" width="${s}" height="${s}">`).join('')}</div>`;
+document.getElementById('o').innerHTML=h;
+</script></body></html>

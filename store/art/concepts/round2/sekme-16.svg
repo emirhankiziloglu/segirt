@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Segirt — Sekme, 16–24 px">
+  <title>Segirt — Sekme, 16–24 px</title>
+  <rect x="48" y="48" width="928" height="928" rx="232" fill="#18181B"/>
+  <path d="M232 568C264 124 444 124 504 424M608 604Q704 332 792 632M640 856H816" fill="none" stroke="#FFFFFF" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M712 616H872L792 744Z" fill="#FFFFFF"/>
+  <circle cx="280" cy="314" r="80" fill="#2DD4BF"/>
+</svg>
