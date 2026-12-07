@@ -23,7 +23,7 @@ Neler yapar:
 
 Gizlilik: Uzantı indirme adresini, o siteye ait çerezleri ve yönlendiren sayfa adresini yalnızca bu bilgisayardaki Segirt uygulamasına (127.0.0.1) gönderir. Segirt'in sunucusu, hesabı, reklamı ve analitiği yoktur. Bir tarayıcı ilk kez bağlandığında Segirt penceresinde onayınız istenir. Onaylanmayan tarayıcı indirme ekleyemez.
 
-Gereksinimler: Windows 11 üzerinde Segirt uygulaması. Uygulama https://emirhankiziloglu.com/tr/segirt adresinden veya Microsoft Store'dan kurulur.
+Gereksinimler: Windows 11 üzerinde Segirt uygulaması, Microsoft Store'dan ücretsiz: https://apps.microsoft.com/detail/9NWKC70KW2Q4
 
 ## Tek amaç açıklaması (Chrome "Single purpose")
 Bu uzantının tek amacı, tarayıcıdaki indirme isteklerini (dosya, video, ses, torrent ve magnet bağlantıları) aynı bilgisayarda çalışan Segirt indirme yöneticisi uygulamasına göndermektir.
@@ -42,7 +42,7 @@ AMO etiketleri (en çok 10): download manager, downloads, video downloader, torr
 
 Uzantı, bu bilgisayardaki Segirt uygulaması olmadan indirme gönderemez. Test için:
 
-1. Segirt'i Windows 11 x64 üzerinde kurun: https://emirhankiziloglu.com/tr/segirt (Setup.exe, yönetici izni gerekmez. İmzasızsa SmartScreen "Ek bilgi, Yine de çalıştır" gösterebilir). Segirt'i açın.
+1. Segirt'i Windows 11 x64 üzerinde Microsoft Store'dan kurun (ücretsiz, hesap gerekmez): https://apps.microsoft.com/detail/9NWKC70KW2Q4. Segirt'i açın.
 2. Uzantıyı tarayıcıya kurun. Uzantı simgesine tıklayın ve "Bağlan" düğmesine basın (kurulumdan hemen sonra otomatik de denenir).
 3. Segirt penceresinde "Tarayıcı bağlansın mı?" sorusunu onaylayın. Bu tek seferlik eşleştirmedir. Onay verilmeden uzantı indirme ekleyemez.
 4. Herhangi bir indirme bağlantısına (örneğin bir .zip veya .pdf) tıklayın ya da bağlantıya sağ tıklayıp "Segirt ile indir"i seçin. İndirme Segirt'in listesinde görünür.
