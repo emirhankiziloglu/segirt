@@ -101,4 +101,4 @@ Chrome may not count data processed only on the device as collected, but because
 2. Verileri tek amaçla ilgisiz amaçlarla kullanmıyoruz veya aktarmıyoruz. / We do not use or transfer user data for purposes unrelated to the item's single purpose.
 3. Verileri kredi değerliliği belirleme veya borç verme amacıyla kullanmıyoruz veya aktarmıyoruz. / We do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-Gizlilik politikası adresi / Privacy policy URL: `https://emirhankiziloglu.com/segirt/privacy` (bkz. [privacy/index.html](privacy/index.html))
+Gizlilik politikası adresi / Privacy policy URL: `https://emirhankiziloglu.com/en/segirt-gizlilik-politikasi` (bkz. [privacy/index.html](privacy/index.html))

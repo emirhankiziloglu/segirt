@@ -23,7 +23,7 @@ What it does:
 
 Privacy: the extension sends the download address, that site's cookies and the referring page address only to the Segirt app on this computer (127.0.0.1). Segirt has no server, account, ads or analytics. The first time a browser connects, Segirt asks for your approval in its own window. A browser that was not approved cannot add downloads.
 
-Requirements: the Segirt app on Windows 11, from https://emirhankiziloglu.com/segirt or the Microsoft Store. Segirt is open source under GPL-3.0-or-later (https://github.com/segirt/segirt).
+Requirements: the Segirt app on Windows 11, from https://emirhankiziloglu.com/en/segirt or the Microsoft Store. Segirt is open source under GPL-3.0-or-later (https://github.com/segirt/segirt).
 
 Segirt is a fork of Multron Download Manager and is not affiliated with Multron Community.
 
@@ -44,7 +44,7 @@ AMO tags (max 10): download manager, downloads, video downloader, torrent, magne
 
 The extension cannot send downloads without the Segirt app on the same computer. To test:
 
-1. Install Segirt on Windows 11 x64: https://emirhankiziloglu.com/segirt (Setup.exe, no admin rights needed. If unsigned, SmartScreen may show "More info, Run anyway"). Start Segirt.
+1. Install Segirt on Windows 11 x64: https://emirhankiziloglu.com/en/segirt (Setup.exe, no admin rights needed. If unsigned, SmartScreen may show "More info, Run anyway"). Start Segirt.
 2. Install the extension in the browser. Click its toolbar icon and press "Connect" (this is also tried automatically right after install).
 3. In the Segirt window, approve the "Connect this browser?" prompt. This is a one-time pairing. Without approval the extension cannot add downloads.
 4. Click any download link (for example a .zip or .pdf), or right-click a link and choose "Download link with Segirt". The download appears in Segirt's list.

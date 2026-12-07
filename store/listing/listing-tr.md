@@ -23,7 +23,7 @@ Neler yapar:
 
 Gizlilik: Uzantı indirme adresini, o siteye ait çerezleri ve yönlendiren sayfa adresini yalnızca bu bilgisayardaki Segirt uygulamasına (127.0.0.1) gönderir. Segirt'in sunucusu, hesabı, reklamı ve analitiği yoktur. Bir tarayıcı ilk kez bağlandığında Segirt penceresinde onayınız istenir. Onaylanmayan tarayıcı indirme ekleyemez.
 
-Gereksinimler: Windows 11 üzerinde Segirt uygulaması. Uygulama https://emirhankiziloglu.com/segirt adresinden veya Microsoft Store'dan kurulur. Segirt GPL-3.0-or-later lisanslı açık kaynak bir projedir (https://github.com/segirt/segirt).
+Gereksinimler: Windows 11 üzerinde Segirt uygulaması. Uygulama https://emirhankiziloglu.com/tr/segirt adresinden veya Microsoft Store'dan kurulur. Segirt GPL-3.0-or-later lisanslı açık kaynak bir projedir (https://github.com/segirt/segirt).
 
 Segirt, Multron Download Manager projesinin bir fork'udur ve Multron Community ile bağlantılı değildir.
 
@@ -44,7 +44,7 @@ AMO etiketleri (en çok 10): download manager, downloads, video downloader, torr
 
 Uzantı, bu bilgisayardaki Segirt uygulaması olmadan indirme gönderemez. Test için:
 
-1. Segirt'i Windows 11 x64 üzerinde kurun: https://emirhankiziloglu.com/segirt (Setup.exe, yönetici izni gerekmez. İmzasızsa SmartScreen "Ek bilgi, Yine de çalıştır" gösterebilir). Segirt'i açın.
+1. Segirt'i Windows 11 x64 üzerinde kurun: https://emirhankiziloglu.com/tr/segirt (Setup.exe, yönetici izni gerekmez. İmzasızsa SmartScreen "Ek bilgi, Yine de çalıştır" gösterebilir). Segirt'i açın.
 2. Uzantıyı tarayıcıya kurun. Uzantı simgesine tıklayın ve "Bağlan" düğmesine basın (kurulumdan hemen sonra otomatik de denenir).
 3. Segirt penceresinde "Tarayıcı bağlansın mı?" sorusunu onaylayın. Bu tek seferlik eşleştirmedir. Onay verilmeden uzantı indirme ekleyemez.
 4. Herhangi bir indirme bağlantısına (örneğin bir .zip veya .pdf) tıklayın ya da bağlantıya sağ tıklayıp "Segirt ile indir"i seçin. İndirme Segirt'in listesinde görünür.

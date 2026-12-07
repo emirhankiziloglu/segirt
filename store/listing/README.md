@@ -11,9 +11,9 @@ Bu klasördeki metinler Chrome Web Store, Microsoft Edge Add-ons ve addons.mozil
 
 Adresler (kullanıcının sitesi):
 
-- Ana sayfa / destek: https://emirhankiziloglu.com/segirt (uygulama indirme bağlantısı da burada olmalı)
-- Gizlilik politikası: https://emirhankiziloglu.com/segirt/privacy. Metin bu depoda `privacy/index.html` olarak durur. Sayfanın siteye yüklenmesi henüz yapılmadı, mağaza gönderiminden önce yayımlanmalı.
-- Hâlâ doldurulacak tek yer tutucu: `{{SUPPORT_EMAIL}}` (iletişim e-postası; `grep -rn "{{" store`).
+- Ana sayfa / destek: https://emirhankiziloglu.com/en/segirt (uygulama indirme bağlantısı da burada olmalı)
+- Gizlilik politikası: https://emirhankiziloglu.com/en/segirt-gizlilik-politikasi. Metin bu depoda `privacy/index.html` olarak durur. Sitedeki sayfa: `emirhankiziloglu.com` deposunda `src/app/[locale]/segirt-gizlilik-politikasi/page.tsx`.
+- İletişim e-postası: emirhanwhy@gmail.com (sitedeki diğer uygulama sayfalarıyla aynı).
 
 Paketler: `npm run store:extensions` komutu `dist/store/` içine `segirt-extension-chrome.zip` (Chrome + Edge) ve `segirt-extension-firefox.zip` (AMO) yazar. Mağaza ilk yüklemeden sonra bir uzantı kimliği verir. Bu kimlik `src-tauri/src/nativehost.rs` içindeki `CHROME_STORE_ID` / `EDGE_STORE_ID` sabitlerine yazılmalı ve uygulama yeni sürümle yayımlanmalıdır. Aksi halde mağazadan kurulan uzantı, Segirt kapalıyken uygulamayı başlatamaz (indirme göndermek yine çalışır).
 

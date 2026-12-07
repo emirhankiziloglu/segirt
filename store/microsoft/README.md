@@ -79,7 +79,7 @@ Aynı açıklamalar tarayıcı uzantısıyla ortaktır: `store/listing/listing-t
 - **Kısa açıklama** (Store "short description", en çok 1000 karakter ama kısa tutun): `listing-tr.md` ve `listing-en.md` içindeki kısa açıklamayı kullanın. Uzantıya özgü cümleleri çıkarıp uygulamayı anlatın: çok bağlantılı ve kaldığı yerden devam eden indirme, kategori klasörleri, kuyruk ve zamanlayıcı, video ve torrent, SHA-256 doğrulama, Chrome/Edge/Firefox uzantısı. Özellik listesi için `README.md` "Neler var" bölümü ve `docs/segirt/PARITY.md` kaynaktır.
 - **Telif bildirimi**: "© 2026 Segirt contributors and Multron Community. GPL-3.0-or-later."
 - **Açıklamaya şu not eklenmeli**: "Segirt, Multron Download Manager projesinin bir fork'udur ve Multron Community ile bağlantılı değildir."
-- **Web sitesi / destek adresi**: https://emirhankiziloglu.com/segirt
+- **Web sitesi / destek adresi**: https://emirhankiziloglu.com/en/segirt
 - **Ekran görüntüleri**: `store/assets/` (1280x800 yeterli). Microsoft Store en az bir ekran görüntüsü ister (PC için 1366x768 ve üstü). Mağaza logoları (1:1 300x300 ve 2:3 poster 720x1080, isteğe bağlı) ayrıca hazırlanacak, Store yüklemesinde "Store logos" alanına girer.
 - **Arama anahtar kelimeleri**: indirme yöneticisi, download manager, video indir, torrent, magnet, segirt.
 
@@ -89,7 +89,7 @@ Partner Center'daki IARC anketini doldurun. Segirt'in içeriği yoktur, kullanı
 
 ## 8. Gizlilik politikası adresi
 
-Gizlilik politikası adresi zorunludur, çünkü uygulama ağa erişir ve kullanıcının verdiği adresleri işler. Adres: **https://emirhankiziloglu.com/segirt/privacy**. Metin depoda `store/listing/privacy/index.html` olarak durur (TR + EN). Sayfanın siteye yüklenmesi gerekir ve gönderimden önce açık olmalıdır, aksi halde sertifikasyon başarısız olur. Properties sayfasındaki "Privacy policy URL" alanına bu adresi yazın.
+Gizlilik politikası adresi zorunludur, çünkü uygulama ağa erişir ve kullanıcının verdiği adresleri işler. Adres: **https://emirhankiziloglu.com/en/segirt-gizlilik-politikasi**. Metin depoda `store/listing/privacy/index.html` olarak durur (TR + EN). Sayfanın siteye yüklenmesi gerekir ve gönderimden önce açık olmalıdır, aksi halde sertifikasyon başarısız olur. Properties sayfasındaki "Privacy policy URL" alanına bu adresi yazın.
 
 ## 9. Sertifikasyon için notlar ("Notes for certification")
 
