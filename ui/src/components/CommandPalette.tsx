@@ -200,7 +200,7 @@ export function CommandPalette({ onResetView, onCreateTorrent, onNewCategory, sh
       },
       {
         id: 'turtle',
-        label: t('Turn alternative speed limits on or off'),
+        label: t('Turn slow mode on or off'),
         icon: Turtle,
         run: () => void patchSettings({ altSpeedEnabled: !getState().settings?.altSpeedEnabled })
       },

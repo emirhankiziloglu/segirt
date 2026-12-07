@@ -2082,6 +2082,8 @@ impl Manager {
         fill_download_dir(&self.app, &mut s);
         s.save(&self.paths.settings)?;
         *self.settings.write() = Arc::new(s.clone());
+        // Settings changed by Segirt itself (not from the UI) must reach the open windows.
+        let _ = self.app.emit("settings://changed", &s);
         Ok(s)
     }
 

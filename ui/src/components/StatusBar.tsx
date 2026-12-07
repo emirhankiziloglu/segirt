@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, LinearProgress, MenuItem, Select, Tooltip, Typography } from '@mui/material';
-import { ArrowDown, ArrowUp, Eye, Lock, Plug, Power, Turtle, Zap } from 'lucide-react';
+import { Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Select, Tooltip, Typography } from '@mui/material';
+import { ArrowDown, ArrowUp, Eye, Lock, Plug, Power, Zap } from 'lucide-react';
 import { api } from '../lib/api';
 import { t } from '../lib/i18n';
 import { count, speed } from '../lib/format';
 import { openSettings, patchSettings, run, setCaptchaPanel, useApp } from '../lib/store';
 import type { Settings } from '../types';
 import { Flex } from './Flex';
+import { SlowModeButton } from './SlowMode';
 
 export function powerLabel(a: string): string {
   switch (a) {
@@ -28,7 +29,6 @@ export function StatusBar() {
   const bridge = useApp((s) => s.bridge);
   const whenDone = useApp((s) => s.settings?.whenDone ?? 'nothing');
   const power = useApp((s) => s.power);
-  const altSpeed = useApp((s) => !!s.settings?.altSpeedEnabled);
   const tor = useApp((s) => !!s.settings?.torEnabled);
   const captchas = useApp((s) => s.captchas.length);
   const captchaPanel = useApp((s) => s.captchaPanel);
@@ -98,17 +98,7 @@ export function StatusBar() {
           </ButtonBase>
         </Tooltip>
       )}
-      <Tooltip title={altSpeed ? t('Alternative speed limits are on (click to turn off)') : t('Turn on alternative speed limits')}>
-        <IconButton
-          size="small"
-          aria-label={altSpeed ? t('Alternative speed limits are on (click to turn off)') : t('Turn on alternative speed limits')}
-          aria-pressed={altSpeed}
-          onClick={() => patchSettings({ altSpeedEnabled: !altSpeed })}
-          sx={{ color: altSpeed ? 'warning.main' : 'text.secondary' }}
-        >
-          <Turtle size={17} />
-        </IconButton>
-      </Tooltip>
+      <SlowModeButton />
       <Flex direction="row" spacing={2} alignItems="center">
         <Tooltip title={t('When the queue finishes')}>
           <Box component="span" sx={{ display: 'inline-flex', color: whenDone !== 'nothing' ? 'warning.main' : 'text.secondary' }}>

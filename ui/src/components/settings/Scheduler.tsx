@@ -1,4 +1,4 @@
-// Owner: settings-network agent. Sections: scheduler (queue, schedule, alternative speed limits).
+// Sections: queue and download scheduler. Slow mode (alternative limits) lives in Transfer.tsx.
 import { Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import type { Settings } from '../../types';
 import { t } from '../../lib/i18n';
@@ -9,7 +9,7 @@ import { NumberField, Row, Section, SelectKey, Toggle, useSettings } from './kit
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /** HH:MM input that commits when a full valid time has been chosen. */
-function TimeField({ k, disabled, label }: { k: 'schedulerStart' | 'schedulerStop' | 'altScheduleFrom' | 'altScheduleTo'; disabled?: boolean; label: string }) {
+export function TimeField({ k, disabled, label }: { k: 'schedulerStart' | 'schedulerStop' | 'altScheduleFrom' | 'altScheduleTo'; disabled?: boolean; label: string }) {
   const s = useSettings();
   if (!s) return null;
   return (
@@ -24,7 +24,7 @@ function TimeField({ k, disabled, label }: { k: 'schedulerStart' | 'schedulerSto
   );
 }
 
-function DayPicker({ k, disabled }: { k: 'schedulerDays' | 'altScheduleDays'; disabled?: boolean }) {
+export function DayPicker({ k, disabled }: { k: 'schedulerDays' | 'altScheduleDays'; disabled?: boolean }) {
   const s = useSettings();
   if (!s) return null;
   return (
@@ -122,28 +122,6 @@ export function SchedulerSettings() {
         </Typography>
       </Section>
 
-      <Section title={t('Speed limits')} description={t('Apply to every download and torrent while active. 0 = unlimited.')}>
-        <Toggle k="altSpeedEnabled" label={t('Use alternative speed limits now')} help={t('Same as the turtle button in the status bar.')} />
-        <Row label={t('Alternative download limit (KB/s)')} htmlFor="set-altDownloadLimit">
-          <NumberField k="altDownloadLimit" min={0} max={10_000_000} width={170} suffix="KB/s" />
-        </Row>
-        <Row label={t('Alternative upload limit (KB/s)')} htmlFor="set-altUploadLimit">
-          <NumberField k="altUploadLimit" min={0} max={10_000_000} width={170} suffix="KB/s" />
-        </Row>
-      </Section>
-
-      <Section title={t('Schedule')} description={t('A range that ends earlier than it starts runs over midnight.')}>
-        <Toggle k="altScheduleEnabled" label={t('Switch to alternative limits automatically')} help={t('For example during working hours or at night.')} />
-        <Row label={t('From')} disabled={!s.altScheduleEnabled}>
-          <TimeField k="altScheduleFrom" label={t('From')} disabled={!s.altScheduleEnabled} />
-        </Row>
-        <Row label={t('To')} disabled={!s.altScheduleEnabled}>
-          <TimeField k="altScheduleTo" label={t('To')} disabled={!s.altScheduleEnabled} />
-        </Row>
-        <Row label={t('Days')} disabled={!s.altScheduleEnabled}>
-          <DayPicker k="altScheduleDays" disabled={!s.altScheduleEnabled} />
-        </Row>
-      </Section>
     </>
   );
 }

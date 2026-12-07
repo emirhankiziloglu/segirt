@@ -498,10 +498,15 @@ impl PowerPlan {
     }
 }
 
+/// Slow mode turned on by hand: on until the user turns it off, or until its end time.
+pub(crate) fn slow_mode_on(s: &Settings, now: i64) -> bool {
+    s.alt_speed_enabled && (s.alt_speed_until == 0 || now < s.alt_speed_until)
+}
+
 impl Manager {
     pub fn alt_active(&self) -> bool {
         let s = self.settings.read();
-        if s.alt_speed_enabled {
+        if slow_mode_on(&s, now_ms()) {
             return true;
         }
         if !s.alt_schedule_enabled {
@@ -658,6 +663,23 @@ impl Manager {
         }
     }
 
+    /// Ends a timed slow mode once its time is up and tells the user.
+    fn slow_mode_tick(&self) {
+        let s = self.settings();
+        if !s.alt_speed_enabled || slow_mode_on(&s, now_ms()) {
+            return;
+        }
+        if self
+            .update_settings(|s| {
+                s.alt_speed_enabled = false;
+                s.alt_speed_until = 0;
+            })
+            .is_ok()
+        {
+            self.toast("info", crate::i18n::text(&s.language, "Slow mode is over. Downloads run at full speed again."));
+        }
+    }
+
     fn scheduler_tick(self: &Arc<Self>) {
         let s = self.settings();
         let now = Local::now();
@@ -747,6 +769,9 @@ impl Manager {
         }
         if ticks % 10 == 5 {
             self.scheduler_tick();
+        }
+        if ticks % 2 == 1 {
+            self.slow_mode_tick();
         }
         if ticks % 60 == 7 {
             self.keep_awake_tick();
@@ -2157,6 +2182,22 @@ mod tests {
         assert!(in_schedule(&night, 5, 6 * 60));
         assert!(!in_schedule(&night, 5, 8 * 60));
         assert!(!in_schedule(&night, 3, 23 * 60));
+    }
+}
+
+#[cfg(test)]
+mod slow_mode_tests {
+    use super::*;
+
+    #[test]
+    fn timed_slow_mode_ends_by_itself() {
+        let mut s = Settings::default();
+        assert!(!slow_mode_on(&s, 1_000));
+        s.alt_speed_enabled = true;
+        assert!(slow_mode_on(&s, 1_000), "on until turned off");
+        s.alt_speed_until = 5_000;
+        assert!(slow_mode_on(&s, 4_999));
+        assert!(!slow_mode_on(&s, 5_000), "off once the time is up");
     }
 }
 

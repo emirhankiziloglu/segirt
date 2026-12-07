@@ -305,6 +305,8 @@ export interface Settings {
   torrentMaxActiveDownloads: number;
   torrentMaxActiveSeeds: number;
   altSpeedEnabled: boolean;
+  /** Slow mode ends by itself at this time (ms); 0 = until turned off. */
+  altSpeedUntil: number;
   altDownloadLimit: number;
   altUploadLimit: number;
   altScheduleEnabled: boolean;

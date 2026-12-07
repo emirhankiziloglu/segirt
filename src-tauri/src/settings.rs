@@ -214,6 +214,8 @@ pub struct Settings {
     pub torrent_max_active_downloads: u32,
     pub torrent_max_active_seeds: u32,
     pub alt_speed_enabled: bool,
+    /// Slow mode turns itself off at this time (ms since the epoch); 0 = when the user turns it off.
+    pub alt_speed_until: i64,
     pub alt_download_limit: u64,
     pub alt_upload_limit: u64,
     pub alt_schedule_enabled: bool,
@@ -463,6 +465,7 @@ impl Default for Settings {
             torrent_max_active_downloads: 5,
             torrent_max_active_seeds: 0,
             alt_speed_enabled: false,
+            alt_speed_until: 0,
             alt_download_limit: 1024,
             alt_upload_limit: 256,
             alt_schedule_enabled: false,
@@ -766,6 +769,9 @@ impl Settings {
         self.scheduler_days.sort_unstable();
         self.scheduler_days.dedup();
         self.queues = normalize_queues(std::mem::take(&mut self.queues));
+        if !self.alt_speed_enabled || self.alt_speed_until < 0 {
+            self.alt_speed_until = 0;
+        }
         if self.window_style != "segirt" {
             self.window_style = "browser".into();
         }

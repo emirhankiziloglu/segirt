@@ -318,6 +318,8 @@ export async function initMain() {
         set({ ...track(prev, e.payload, false), downloads: mergePatch(state.downloads, e.payload) });
       }),
       await listen('captcha://changed', () => void refreshCaptchas()),
+      // Settings Segirt changed by itself (a timed slow mode ending, a migration ...).
+      await listen<Settings>('settings://changed', (e) => set({ settings: e.payload })),
       await listen<GlobalStats>('stats://global', (e) => set({ stats: e.payload })),
       await listen('app://pending', () => void drainPending()),
       await listen<{ kind: string; message: string }>('app://toast', (e) =>

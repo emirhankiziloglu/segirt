@@ -216,6 +216,7 @@
   "torrentMaxActiveDownloads": 5,
   "torrentMaxActiveSeeds": 0,
   "altSpeedEnabled": false,
+  "altSpeedUntil": 0,
   "altDownloadLimit": 1024,
   "altUploadLimit": 256,
   "altScheduleEnabled": false,
