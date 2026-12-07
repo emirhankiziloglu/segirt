@@ -10,7 +10,7 @@ Segirt
 
 ## Uzun açıklama
 
-Segirt uzantısı, tarayıcıdaki indirmeleri bu bilgisayarda çalışan Segirt uygulamasına devreder. Segirt, çok bağlantılı ve kaldığı yerden devam eden bir Windows indirme yöneticisidir. Uzantı tek başına dosya indirmez, Segirt uygulaması kurulu olmalıdır.
+Segirt uzantısı, tarayıcıdaki indirmeleri bu bilgisayarda çalışan Segirt uygulamasına devreder. Segirt, Rust ile yazılmış, hızlı ve az bellek kullanan, çok bağlantılı ve kaldığı yerden devam eden bir Windows indirme yöneticisidir. Uzantı tek başına dosya indirmez, Segirt uygulaması kurulu olmalıdır.
 
 Neler yapar:
 - Tarayıcıda başlayan indirmeyi Segirt'e devreder. Segirt görevi kabul edene kadar indirme tarayıcıda duraklatılır. Segirt kapalıysa, görevi alamazsa veya reddederse indirme tarayıcıda kaldığı yerden sürer.
@@ -23,9 +23,7 @@ Neler yapar:
 
 Gizlilik: Uzantı indirme adresini, o siteye ait çerezleri ve yönlendiren sayfa adresini yalnızca bu bilgisayardaki Segirt uygulamasına (127.0.0.1) gönderir. Segirt'in sunucusu, hesabı, reklamı ve analitiği yoktur. Bir tarayıcı ilk kez bağlandığında Segirt penceresinde onayınız istenir. Onaylanmayan tarayıcı indirme ekleyemez.
 
-Gereksinimler: Windows 11 üzerinde Segirt uygulaması. Uygulama https://emirhankiziloglu.com/tr/segirt adresinden veya Microsoft Store'dan kurulur. Segirt GPL-3.0-or-later lisanslı açık kaynak bir projedir (https://github.com/segirt/segirt).
-
-Segirt, Multron Download Manager projesinin bir fork'udur ve Multron Community ile bağlantılı değildir.
+Gereksinimler: Windows 11 üzerinde Segirt uygulaması. Uygulama https://emirhankiziloglu.com/tr/segirt adresinden veya Microsoft Store'dan kurulur.
 
 ## Tek amaç açıklaması (Chrome "Single purpose")
 Bu uzantının tek amacı, tarayıcıdaki indirme isteklerini (dosya, video, ses, torrent ve magnet bağlantıları) aynı bilgisayarda çalışan Segirt indirme yöneticisi uygulamasına göndermektir.
