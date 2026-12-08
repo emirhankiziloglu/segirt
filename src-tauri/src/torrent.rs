@@ -90,6 +90,15 @@ pub struct TorrentPreview {
     pub comment: Option<String>,
 }
 
+/// A torrent in the engine's own session (librqbit restores those by itself when it starts).
+pub struct EngineTorrent {
+    pub info_hash: String,
+    pub name: String,
+    pub output_folder: PathBuf,
+    pub only_files: Option<Vec<usize>>,
+    pub paused: bool,
+}
+
 pub struct AddedTorrent {
     pub info_hash: String,
     pub name: String,
@@ -648,6 +657,25 @@ impl TorrentEngine {
             .ratelimits
             .set_download_bps(kbps(download_kbps));
         self.session.ratelimits.set_upload_bps(kbps(upload_kbps));
+    }
+
+    /// Every torrent the engine runs, whether or not Segirt's list has it.
+    pub fn torrents(&self) -> Vec<EngineTorrent> {
+        self.api
+            .api_torrent_list()
+            .torrents
+            .into_iter()
+            .map(|t| {
+                let handle = self.handle(&t.info_hash);
+                EngineTorrent {
+                    name: t.name.clone().unwrap_or_else(|| t.info_hash.clone()),
+                    output_folder: PathBuf::from(&t.output_folder),
+                    only_files: handle.as_ref().and_then(|h| h.only_files()),
+                    paused: handle.as_ref().is_some_and(|h| h.is_paused()),
+                    info_hash: t.info_hash,
+                }
+            })
+            .collect()
     }
 
     pub fn files(&self, hash: &str) -> Vec<TorrentFile> {

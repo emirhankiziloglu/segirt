@@ -466,6 +466,12 @@ pub fn run() {
             }
         }
         RunEvent::Exit => {
+            // Last resort: whatever else might still hold the process, it ends 10 s after it was
+            // asked to (the download list is saved at the start of the shutdown).
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(10));
+                std::process::exit(0);
+            });
             if let Some(mgr) = app.try_state::<Arc<Manager>>() {
                 let mgr = mgr.inner().clone();
                 tauri::async_runtime::block_on(async move { mgr.shutdown().await });

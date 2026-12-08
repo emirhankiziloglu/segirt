@@ -3498,6 +3498,7 @@ impl Manager {
         *self.torrent_ready.write() = Some(engine.clone());
         drop(guard);
         self.restore_torrents(&engine).await;
+        self.adopt_orphan_torrents(&engine);
         Ok(engine)
     }
 
@@ -3556,6 +3557,64 @@ impl Manager {
                 tracing::warn!("could not restore torrent {hash}: {e:#}");
             }
         }
+    }
+
+    /// Torrents the engine runs that the list has no record of (the list file was written over,
+    /// or Segirt was stopped at a bad moment) get a record back, so nothing downloads unseen.
+    fn adopt_orphan_torrents(self: &Arc<Self>, engine: &Arc<TorrentEngine>) {
+        let known: std::collections::HashSet<String> = self
+            .entries
+            .lock()
+            .iter()
+            .filter_map(|e| e.rec.torrent.as_ref()?.info_hash.as_ref().map(|h| h.to_ascii_lowercase()))
+            .collect();
+        let mut adopted = Vec::new();
+        for t in engine.torrents() {
+            if known.contains(&t.info_hash.to_ascii_lowercase()) {
+                continue;
+            }
+            let files = engine.files(&t.info_hash);
+            let total = files.iter().filter(|f| f.included).map(|f| f.length).sum();
+            let magnet = format!("magnet:?xt=urn:btih:{}", t.info_hash);
+            let saved = self.paths.torrents.join(format!("{}.torrent", t.info_hash));
+            tracing::warn!("torrent {} ({}) had no record in the list; adding it back", t.name, t.info_hash);
+            adopted.push(DownloadRecord {
+                id: uuid::Uuid::new_v4().to_string(),
+                kind: Kind::Torrent,
+                name: t.name.clone(),
+                dir: t.output_folder.to_string_lossy().into_owned(),
+                category: util::category_for(&t.name),
+                status: if t.paused { Status::Paused } else { Status::Active },
+                total: Some(total),
+                threads: 0,
+                created_at: now_ms(),
+                torrent: Some(TorrentOptions {
+                    info_hash: Some(t.info_hash.clone()),
+                    source: magnet.clone(),
+                    torrent_file: saved.exists().then(|| saved.to_string_lossy().into_owned()),
+                    only_files: t.only_files.clone(),
+                    files,
+                    user_paused: t.paused,
+                    ..Default::default()
+                }),
+                ..blank_record(&magnet)
+            });
+        }
+        if adopted.is_empty() {
+            return;
+        }
+        let n = adopted.len();
+        {
+            let mut entries = self.entries.lock();
+            for rec in adopted {
+                entries.insert(0, Entry { rec, live: Live::default(), run: None });
+            }
+        }
+        self.mark_dirty();
+        self.persist();
+        self.emit_now();
+        tracing::info!("added {n} torrents back to the list");
+        self.toast("info", crate::i18n::text(&self.settings().language, "Torrents that were missing from the list were added back."));
     }
 
     async fn add_torrent_task(self: &Arc<Self>, id: &str) -> Result<()> {
@@ -4687,8 +4746,13 @@ impl Manager {
         self.tick();
         self.privacy_on_exit();
         self.persist();
+        // With torrents running, stopping the engine can wait on peers for a long time (seen: over
+        // a minute), which kept Segirt from closing. The list is saved above and the engine keeps
+        // its own resume data as it goes, so a few seconds is enough.
         if let Some(engine) = self.torrent_if_running() {
-            engine.stop().await;
+            if tokio::time::timeout(Duration::from_secs(4), engine.stop()).await.is_err() {
+                tracing::warn!("the torrent engine did not stop within 4 s; closing anyway");
+            }
         }
     }
 }
