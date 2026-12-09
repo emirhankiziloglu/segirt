@@ -96,14 +96,36 @@ pub fn main_window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     Some(w)
 }
 
+/// Set while a thread is building the main window, so a second click does not build another.
+static BUILDING_MAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn show_main_window(app: &AppHandle) {
-    if let Some(w) = main_window(app) {
-        set_webview_active(app, true);
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-        report_visibility(app, true);
+    if let Some(w) = app.get_webview_window("main") {
+        reveal_main_window(app, &w);
+        return;
     }
+    // Building a webview window in an event handler (the tray icon, its menu) or in a synchronous
+    // command (a notice's "show") deadlocks on Windows: WebView2 needs the very event loop that is
+    // waiting (tauri's WebviewWindowBuilder::build docs). That froze Segirt when it was opened from
+    // the tray. The window is built on a thread of its own instead.
+    if BUILDING_MAIN.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Some(w) = main_window(&app) {
+            reveal_main_window(&app, &w);
+        }
+        BUILDING_MAIN.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+}
+
+fn reveal_main_window(app: &AppHandle, w: &tauri::WebviewWindow) {
+    set_webview_active(app, true);
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+    report_visibility(app, true);
 }
 
 /// A download to select in a main window that was opened for it and is still loading.
