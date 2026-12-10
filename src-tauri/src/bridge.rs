@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -18,6 +19,50 @@ const EXTENSION_SCHEMES: [&str; 4] = [
     "safari-web-extension://",
     "extension://",
 ];
+
+/// File in the data folder that holds the bridge token.
+pub const TOKEN_FILE: &str = "bridge-token";
+/// Header a paired extension sends the token in.
+pub const TOKEN_HEADER: &str = "x-segirt-token";
+
+/// The bridge only checks the `Origin` header, which any program on this
+/// computer (another Windows user too) can fake. A paired extension also
+/// sends this token. It gets it from the native messaging host, which the
+/// browser lets only the allowed extensions start, and which reads it from
+/// this user's own data folder.
+pub fn load_or_create_token(data: &Path) -> String {
+    let path = data.join(TOKEN_FILE);
+    if let Ok(t) = std::fs::read_to_string(&path) {
+        let t = t.trim();
+        if t.len() >= 32 && t.chars().all(|c| c.is_ascii_hexdigit()) {
+            return t.to_string();
+        }
+    }
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    let _ = std::fs::create_dir_all(data);
+    if let Err(e) = crate::util::write_durable(&path, token.as_bytes()) {
+        tracing::warn!("could not save the bridge token: {e}");
+    }
+    crate::secret::restrict_file(&path);
+    token
+}
+
+fn token_ok(mgr: &Manager, headers: &HeaderMap) -> bool {
+    headers
+        .get(TOKEN_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|t| crate::remote::same(t.trim(), &mgr.bridge_token))
+}
+
+/// A paired extension that did not send the token (or sent an old one).
+/// Without pairing required, the bridge stays open as the user chose.
+fn token_missing(mgr: &Manager, origin: Option<&str>, headers: &HeaderMap) -> bool {
+    mgr.settings().bridge_require_pairing && paired(mgr, origin) && !token_ok(mgr, headers)
+}
 
 fn origin(headers: &HeaderMap) -> Option<String> {
     headers
@@ -74,7 +119,7 @@ async fn serve(mgr: Arc<Manager>, port: u16, cancel: CancellationToken) {
         .route("/api/sizes", post(sizes))
         .route("/api/batch", post(batch))
         .route("/api/activity", post(activity))
-        .layer(middleware::from_fn(guard))
+        .layer(middleware::from_fn_with_state(mgr.clone(), guard))
         .with_state(mgr.clone());
     let result = axum::serve(listener, app)
         .with_graceful_shutdown(cancel.clone().cancelled_owned())
@@ -88,7 +133,7 @@ async fn serve(mgr: Arc<Manager>, port: u16, cancel: CancellationToken) {
     }
 }
 
-async fn guard(req: Request, next: Next) -> Response {
+async fn guard(State(mgr): State<Arc<Manager>>, req: Request, next: Next) -> Response {
     let origin = origin(req.headers());
     if let Some(o) = &origin {
         if !is_extension(o) {
@@ -96,8 +141,17 @@ async fn guard(req: Request, next: Next) -> Response {
         }
     }
     let (method, path) = (req.method().clone(), req.uri().path().to_string());
+    // Ping and pair work without the token: they are how an extension finds
+    // Segirt and asks to be paired. Everything else needs it.
+    let open = matches!(path.as_str(), "/api/ping" | "/api/pair");
     let mut resp = if req.method() == Method::OPTIONS {
         StatusCode::NO_CONTENT.into_response()
+    } else if !open && token_missing(&mgr, origin.as_deref(), req.headers()) {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "token_required" })),
+        )
+            .into_response()
     } else {
         next.run(req).await
     };
@@ -115,7 +169,7 @@ async fn guard(req: Request, next: Next) -> Response {
         );
         h.insert(
             "access-control-allow-headers",
-            HeaderValue::from_static("content-type"),
+            HeaderValue::from_static("content-type, x-segirt-token"),
         );
         h.insert("vary", HeaderValue::from_static("origin"));
     }
@@ -155,6 +209,9 @@ async fn ping(State(mgr): State<Arc<Manager>>, headers: HeaderMap) -> Json<Value
         "version": env!("CARGO_PKG_VERSION"),
         "uninstall": uninstall,
         "paired": is_paired,
+        // Whether this request carried the right token; a paired extension
+        // that sees false asks the native host for it.
+        "token": token_ok(&mgr, &headers),
         "askSha256": s.ask_sha256,
         "mediaEnabled": s.media_enabled,
         "torrentEnabled": s.torrent_enabled,
@@ -360,5 +417,30 @@ async fn download(
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(json!({ "error": format!("{e:#}") })),
         ),
+    }
+}
+
+#[cfg(test)]
+mod token_tests {
+    use super::*;
+
+    #[test]
+    fn the_token_is_random_long_and_survives_a_restart() {
+        let dir = std::env::temp_dir().join(format!("segirt-token-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = load_or_create_token(&dir);
+        assert_eq!(first.len(), 64);
+        assert!(first.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_eq!(load_or_create_token(&dir), first, "a restart keeps the token");
+        // A damaged file gets a new token instead of an empty or short one.
+        std::fs::write(dir.join(TOKEN_FILE), b"x").unwrap();
+        let fresh = load_or_create_token(&dir);
+        assert_ne!(fresh, first);
+        assert_eq!(fresh.len(), 64);
+        let other = std::env::temp_dir().join(format!("segirt-token-b-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&other);
+        assert_ne!(load_or_create_token(&other), fresh, "every install gets its own");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&other);
     }
 }

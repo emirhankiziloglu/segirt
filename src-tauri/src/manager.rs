@@ -260,6 +260,9 @@ pub struct Manager {
     removed_torrents: Mutex<std::collections::HashSet<String>>,
     pub filter_status: Mutex<FilterStatus>,
     pub bridge: Mutex<BridgeStatus>,
+    /// Secret a paired browser extension sends with every bridge request; it
+    /// gets it from the native messaging host (bridge.rs).
+    pub bridge_token: String,
     pub bridge_cancel: Mutex<CancellationToken>,
     dirty: AtomicBool,
     sent: Mutex<SentViews>,
@@ -625,6 +628,7 @@ impl Manager {
         let api_client = build_api_client(&settings);
         let tools = Tools::new(paths.tools.clone(), api_client.clone());
         let history = crate::extras::History::open(&paths.data);
+        let bridge_token = crate::bridge::load_or_create_token(&paths.data);
         let removed_torrents = util::read_json_recover::<std::collections::HashSet<String>>(
             &paths.data.join("removed-torrents.json"),
         )
@@ -660,6 +664,7 @@ impl Manager {
             removed_torrents: Mutex::new(removed_torrents),
             filter_status: Mutex::new(FilterStatus::default()),
             bridge: Mutex::new(BridgeStatus::default()),
+            bridge_token,
             bridge_cancel: Mutex::new(CancellationToken::new()),
             dirty: AtomicBool::new(true),
             sent: Mutex::new(SentViews::default()),

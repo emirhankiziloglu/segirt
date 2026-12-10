@@ -63,14 +63,53 @@ function isMediaUrl(url) {
   return MEDIA_HOSTS.some((d) => h === d || h.endsWith('.' + d));
 }
 
-async function call(path, body, timeoutMs = 4000) {
+// Any program on the computer can send Segirt a request that claims to come from this
+// extension, so a paired extension also sends a secret token. Segirt's native messaging
+// host hands it out, and the browser starts that host only for the extensions Segirt allows.
+let bridgeToken; // undefined until read from storage
+let tokenAsking = null;
+
+async function storedToken() {
+  if (bridgeToken === undefined) {
+    try {
+      bridgeToken = (await chrome.storage.local.get({ bridgeToken: null })).bridgeToken;
+    } catch {
+      bridgeToken = null;
+    }
+  }
+  return bridgeToken;
+}
+
+async function fetchToken() {
+  if (!chrome.runtime.sendNativeMessage) return null;
+  tokenAsking ??= (async () => {
+    try {
+      const r = await chrome.runtime.sendNativeMessage(NATIVE_HOST, { action: 'token' });
+      if (r?.ok && typeof r.token === 'string' && r.token) {
+        bridgeToken = r.token;
+        await chrome.storage.local.set({ bridgeToken: r.token });
+        return r.token;
+      }
+    } catch {
+      // no host yet: Segirt registers it once this browser is paired
+    }
+    return null;
+  })().finally(() => setTimeout(() => (tokenAsking = null), 0));
+  return tokenAsking;
+}
+
+async function call(path, body, timeoutMs = 4000, retried = false) {
   const { port } = await settings();
+  const token = await storedToken();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let result;
   try {
+    const headers = body === undefined ? {} : { 'Content-Type': 'application/json' };
+    if (token) headers['X-Segirt-Token'] = token;
     const res = await fetch(`http://127.0.0.1:${port}/api/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: ctrl.signal
     });
@@ -80,10 +119,15 @@ async function call(path, body, timeoutMs = 4000) {
     } catch {
       data = null;
     }
-    return { ok: res.ok, status: res.status, data };
+    result = { ok: res.ok, status: res.status, data };
   } finally {
     clearTimeout(timer);
   }
+  // paired, but without the token (first request, or Segirt's data folder was reset)
+  if (result.status === 401 && result.data?.error === 'token_required' && !retried) {
+    if (await fetchToken()) return call(path, body, timeoutMs, true);
+  }
+  return result;
 }
 
 // pages opening at the same time share one request to the app
@@ -126,6 +170,7 @@ async function askApp() {
     return null;
   }
   if (value && !value.paired) autoPair();
+  if (value?.paired && value.token === false) void fetchToken();
   // the same answer as last time: badge, stored options, language and theme are already in sync
   const text = JSON.stringify(value);
   if (text === lastPingText) return value;

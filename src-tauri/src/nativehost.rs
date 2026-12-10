@@ -31,9 +31,48 @@ pub fn serve() {
         .unwrap_or("launch");
     let reply = match action {
         "launch" => json!({ "ok": launch() }),
+        "token" => match read_token() {
+            Some(token) => json!({ "ok": true, "token": token }),
+            None => json!({ "ok": false, "error": "Segirt has not created its token yet; start Segirt once" }),
+        },
         _ => json!({ "ok": false, "error": "unknown action" }),
     };
     let _ = write_message(&mut std::io::stdout().lock(), &reply);
+}
+
+/// The app's identifier, which names its data folder.
+const APP_ID: &str = "com.segirt.downloadmanager";
+
+/// The data folder the app uses, worked out without the app running: the
+/// portable `data` folder, else the same place Tauri's `app_data_dir` gives.
+fn data_dir() -> Option<PathBuf> {
+    if let Some(dir) = crate::portable::data_dir() {
+        return Some(dir);
+    }
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(APP_ID))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME")
+            .map(|h| PathBuf::from(h).join("Library/Application Support").join(APP_ID))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+            .map(|d| d.join(APP_ID))
+    }
+}
+
+/// The bridge token, for the extension that started this host. The browser
+/// starts the host only for the extensions in its manifest.
+fn read_token() -> Option<String> {
+    let t = std::fs::read_to_string(data_dir()?.join(crate::bridge::TOKEN_FILE)).ok()?;
+    let t = t.trim().to_string();
+    (!t.is_empty()).then_some(t)
 }
 
 fn read_message(input: &mut impl Read) -> Option<Value> {
