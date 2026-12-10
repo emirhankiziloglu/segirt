@@ -4,11 +4,11 @@
 // Every row is built the same way (icon tile, label, count) so the column stays even.
 import { useEffect, useMemo } from 'react';
 import { Box, Divider, LinearProgress, ListItemButton, Typography } from '@mui/material';
-import { AlertTriangle, ArrowDownToLine, KeyRound, Library, Link2Off, Lock, Rss, Settings as SettingsIcon } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine, KeyRound, Library, Link2Off, Lock, Settings as SettingsIcon } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { t } from '../lib/i18n';
 import { bytes, count } from '../lib/format';
-import { goTo, openLibrary, openSettings, refreshDisk, refreshLibrary, setCaptchaPanel, useApp } from '../lib/store';
+import { openLibrary, openSettings, refreshDisk, refreshLibrary, setCaptchaPanel, useApp } from '../lib/store';
 import { CATEGORIES, type Page, type View } from '../lib/model';
 import { libraryCategory, matchesView } from '../lib/views';
 import { IconBox, SegirtMark } from './common';
@@ -111,7 +111,6 @@ export function Sidebar({ view, page, onView }: { view: View; page: Page; onView
   const onDownloads = page === 'downloads';
   const needsView = ['failed', 'expired', 'password'].includes(view);
   const onLibrary = page === 'history';
-  const rss = settings?.rssEnabled !== false && (settings?.rssFeeds?.length ?? 0) > 0;
   const usedPct = disk && disk.total > 0 ? Math.round(((disk.total - disk.free) / disk.total) * 100) : 0;
 
   return (
@@ -124,7 +123,6 @@ export function Sidebar({ view, page, onView }: { view: View; page: Page; onView
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', mx: -1, px: 1 }}>
         <Row icon={ArrowDownToLine} label={t('Downloads')} n={n.running} active={onDownloads && !needsView} onClick={() => onView('all')} />
         <Row icon={Library} label={t('Library')} n={library?.length} active={onLibrary && libraryFilter === 'all'} onClick={() => openLibrary('all')} />
-        {rss && <Row icon={Rss} label={t('RSS')} active={page === 'rss'} onClick={() => goTo('rss')} />}
 
         {needs.length > 0 && (
           <Box component="section" aria-label={t('Needs you')}>

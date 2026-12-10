@@ -230,10 +230,6 @@ pub struct Settings {
     pub alt_schedule_days: Vec<u8>,
     pub watch_folder_enabled: bool,
     pub watch_folder: String,
-    pub rss_enabled: bool,
-    pub rss_interval: u32,
-    pub rss_feeds: Vec<RssFeed>,
-    pub rss_rules: Vec<RssRule>,
     pub on_complete_command: String,
     pub when_done: String,
     pub mark_downloads: bool,
@@ -480,10 +476,6 @@ impl Default for Settings {
             alt_schedule_days: vec![0, 1, 2, 3, 4, 5, 6],
             watch_folder_enabled: false,
             watch_folder: String::new(),
-            rss_enabled: true,
-            rss_interval: 30,
-            rss_feeds: Vec::new(),
-            rss_rules: Vec::new(),
             on_complete_command: String::new(),
             when_done: "nothing".into(),
             mark_downloads: true,
@@ -967,7 +959,6 @@ impl Settings {
         if !["nothing", "sleep", "shutdown", "restart", "quit"].contains(&self.when_done.as_str()) {
             self.when_done = "nothing".into();
         }
-        self.rss_interval = self.rss_interval.clamp(5, 1440);
         self.alt_schedule_days.retain(|d| *d < 7);
         self.alt_schedule_days.sort_unstable();
         self.alt_schedule_days.dedup();
@@ -976,7 +967,6 @@ impl Settings {
                 *t = "00:00".into();
             }
         }
-        self.rss_feeds.retain(|f| !f.url.trim().is_empty());
         self.sidebar_hidden
             .retain(|h| !h.is_empty() && h.len() <= 200 && h != "status:all");
         self.sidebar_hidden.sort();
@@ -1002,27 +992,6 @@ impl Settings {
         self.extra_trackers.dedup();
         self
     }
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct RssFeed {
-    pub url: String,
-    pub name: String,
-    pub enabled: bool,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-pub struct RssRule {
-    pub name: String,
-    pub enabled: bool,
-    pub must_contain: String,
-    pub must_not_contain: String,
-    pub use_regex: bool,
-    pub feeds: Vec<String>,
-    pub save_dir: String,
-    pub start_paused: bool,
 }
 
 pub const SETTINGS_VERSION: u32 = 12;

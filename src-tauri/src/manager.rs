@@ -75,7 +75,6 @@ mod inside;
 mod renew;
 mod sharing;
 pub mod torrentfetch;
-pub use automation::FeedView;
 
 pub const EVT_DOWNLOADS: &str = "downloads://changed";
 pub const EVT_DOWNLOADS_PATCH: &str = "downloads://patch";
@@ -628,6 +627,15 @@ impl Manager {
         let api_client = build_api_client(&settings);
         let tools = Tools::new(paths.tools.clone(), api_client.clone());
         let history = crate::extras::History::open(&paths.data);
+        // Data of features Segirt no longer has (RSS feeds, web remote control).
+        for leftover in [
+            "rss.json",
+            "rss.json.bak",
+            "remote-devices.json",
+            "remote-devices.json.bak",
+        ] {
+            let _ = std::fs::remove_file(paths.data.join(leftover));
+        }
         let bridge_token = crate::bridge::load_or_create_token(&paths.data);
         let removed_torrents = util::read_json_recover::<std::collections::HashSet<String>>(
             &paths.data.join("removed-torrents.json"),

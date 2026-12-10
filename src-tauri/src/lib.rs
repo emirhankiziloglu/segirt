@@ -14,7 +14,6 @@ mod datacap;
 mod dragout;
 mod engine;
 mod extras;
-mod feeds;
 mod hostlimits;
 mod i18n;
 mod ipfilter;
@@ -31,7 +30,6 @@ mod portable;
 mod protection;
 mod remote_archive;
 mod resolver;
-mod rss;
 mod secret;
 mod security;
 mod settings;
@@ -332,15 +330,12 @@ pub fn run() {
             commands::archive_list,
             commands::check_link,
             commands::scan_page,
-            commands::rss_resolve,
             commands::reset_settings,
             commands::virustotal_open,
             commands::site_rule_test,
             commands::auto_backups,
             commands::auto_backup_now,
             commands::extract_with_password,
-            commands::podcast_search,
-            commands::discover_feeds,
             commands::media_probe,
             commands::torrent_inspect,
             commands::add_download,
@@ -453,10 +448,6 @@ pub fn run() {
             commands::notice_show_download,
             commands::torrent_export,
             commands::create_torrent,
-            commands::rss_feeds,
-            commands::rss_refresh,
-            commands::rss_download,
-            commands::rss_mark,
             commands::quit_app,
         ])
         .build(tauri::generate_context!())

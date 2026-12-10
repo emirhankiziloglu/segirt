@@ -25,7 +25,6 @@ import {
   Play,
   Plus,
   Power,
-  Rss,
   Search,
   Settings as SettingsIcon,
   ShieldCheck,
@@ -105,7 +104,6 @@ const SETTINGS_SECTIONS: [string, string, LucideIcon][] = [
   ['browser', 'Browser Integration', Globe],
   ['media', 'Media (yt-dlp)', Film],
   ['torrent', 'Torrent', Magnet],
-  ['rss', 'RSS Feeds', Rss],
   ['components', 'Components', Puzzle],
   ['about', 'About', Info]
 ];
@@ -181,7 +179,6 @@ export function CommandPalette({ onResetView, onCreateTorrent, onNewCategory, sh
         }
       },
       { id: 'grabber', label: t('Link grabber'), icon: Link2, keys: 'Ctrl+L', run: () => goTo('grabber') },
-      { id: 'rss', label: t('RSS Feeds'), icon: Rss, run: () => goTo('rss') },
       { id: 'stats', label: t('Statistics'), icon: BarChart3, run: () => goTo('stats') },
       { id: 'history', label: t('Library'), icon: Library, keys: 'Ctrl+H', run: () => goTo('history') },
       onCreateTorrent ? { id: 'create', label: t('Create torrent'), icon: Magnet, run: onCreateTorrent } : null,

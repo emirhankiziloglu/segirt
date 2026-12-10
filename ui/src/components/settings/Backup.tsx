@@ -76,7 +76,7 @@ export function BackupSettings() {
 
   async function resetAll() {
     const yes = await ask(
-      t('Reset every setting to its default? Your downloads, download history and the connection to the browser extension stay, but site logins, rules, categories, feeds and keys are removed. Save a backup first if you may want them back.'),
+      t('Reset every setting to its default? Your downloads, download history and the connection to the browser extension stay, but site logins, rules, categories and keys are removed. Save a backup first if you may want them back.'),
       { title: t('Reset all settings'), kind: 'warning', okLabel: t('Reset'), cancelLabel: t('Cancel') }
     ).catch(() => false);
     if (!yes) return;

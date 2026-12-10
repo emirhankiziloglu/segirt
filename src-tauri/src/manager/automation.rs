@@ -1,48 +1,14 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Datelike, Local, Timelike};
-use serde::Deserialize;
 
 use super::*;
-use crate::rss::{self, RssItem};
 use crate::settings::parse_hhmm;
-
-const RSS_KEEP_ITEMS: usize = 200;
-const RSS_KEEP_DOWNLOADED: usize = 5000;
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(rename_all = "camelCase", default)]
-pub struct FeedState {
-    pub title: Option<String>,
-    pub items: Vec<RssItem>,
-    pub error: Option<String>,
-    pub updated: Option<i64>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct RssStore {
-    feeds: HashMap<String, FeedState>,
-    downloaded: Vec<String>,
-}
-
-#[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct FeedView {
-    pub url: String,
-    pub name: String,
-    pub enabled: bool,
-    pub state: FeedState,
-    pub downloaded: Vec<String>,
-}
 
 pub struct AutoState {
     applied: Option<(u64, u64, u64)>,
     when_done_armed: bool,
     power: PowerPlan,
-    rss_last: Option<Instant>,
-    rss_busy: bool,
-    rss: Option<RssStore>,
 }
 
 impl Default for AutoState {
@@ -51,9 +17,6 @@ impl Default for AutoState {
             applied: None,
             when_done_armed: false,
             power: PowerPlan::default(),
-            rss_last: None,
-            rss_busy: false,
-            rss: None,
         }
     }
 }
@@ -62,9 +25,6 @@ impl Default for AutoState {
 static SCHEDULER_FIRED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 static RETRIES: parking_lot::Mutex<Option<HashMap<String, (u32, Instant)>>> =
     parking_lot::Mutex::new(None);
-/// Matching items a feed may start on its first read (newest first).
-const RSS_FIRST_READ: usize = 3;
-
 static LOW_DISK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The archive each download is extracting right now, so removing the
 /// download can stop it.
@@ -868,23 +828,6 @@ impl Manager {
         }
         if ticks % 7200 == 40 {
             self.auto_clear_tick();
-        }
-        if ticks % 20 == 10 {
-            let s = self.settings();
-            let due = {
-                let st = self.auto.lock();
-                !st.rss_busy
-                    && st
-                        .rss_last
-                        .map(|t| t.elapsed() >= Duration::from_secs(s.rss_interval as u64 * 60))
-                        .unwrap_or(true)
-            };
-            if s.rss_enabled && due && s.rss_feeds.iter().any(|f| f.enabled) {
-                let this = self.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = this.refresh_rss().await;
-                });
-            }
         }
     }
 
@@ -2047,241 +1990,6 @@ impl Manager {
         Ok(created.info_hash)
     }
 
-    fn rss_path(&self) -> PathBuf {
-        self.paths.data.join("rss.json")
-    }
-
-    fn with_rss<T>(&self, f: impl FnOnce(&mut RssStore) -> T) -> T {
-        let mut st = self.auto.lock();
-        if st.rss.is_none() {
-            let loaded = std::fs::read(self.rss_path())
-                .ok()
-                .and_then(|b| serde_json::from_slice(&b).ok())
-                .unwrap_or_default();
-            st.rss = Some(loaded);
-        }
-        f(st.rss.as_mut().expect("loaded above"))
-    }
-
-    fn save_rss(&self) {
-        let data = self.with_rss(|r| serde_json::to_vec(r).ok());
-        if let Some(bytes) = data {
-            let _ = std::fs::write(self.rss_path(), bytes);
-        }
-    }
-
-    pub fn rss_views(&self) -> Vec<FeedView> {
-        let feeds = self.settings().rss_feeds.clone();
-        self.with_rss(|r| {
-            let downloaded: HashSet<&String> = r.downloaded.iter().collect();
-            feeds
-                .iter()
-                .map(|f| {
-                    let state = r.feeds.get(&f.url).cloned().unwrap_or_default();
-                    let done = state
-                        .items
-                        .iter()
-                        .filter(|i| downloaded.contains(&i.id))
-                        .map(|i| i.id.clone())
-                        .collect();
-                    FeedView {
-                        url: f.url.clone(),
-                        name: if f.name.trim().is_empty() {
-                            state.title.clone().unwrap_or_else(|| f.url.clone())
-                        } else {
-                            f.name.clone()
-                        },
-                        enabled: f.enabled,
-                        state,
-                        downloaded: done,
-                    }
-                })
-                .collect()
-        })
-    }
-
-    pub async fn refresh_rss(self: &Arc<Self>) -> Result<usize> {
-        {
-            let mut st = self.auto.lock();
-            if st.rss_busy {
-                return Ok(0);
-            }
-            st.rss_busy = true;
-            st.rss_last = Some(Instant::now());
-        }
-        // Cleared however the refresh ends, a panic included; a flag left on
-        // would stop every later refresh until Segirt restarts.
-        struct Busy<'a>(&'a Manager);
-        impl Drop for Busy<'_> {
-            fn drop(&mut self) {
-                self.0.auto.lock().rss_busy = false;
-            }
-        }
-        let busy = Busy(self);
-        let s = self.settings();
-        let mut added = 0;
-        for feed in s.rss_feeds.iter().filter(|f| f.enabled) {
-            let result = async {
-                let mut resp = self
-                    .api()
-                    .get(&feed.url)
-                    .timeout(Duration::from_secs(30))
-                    .send()
-                    .await?
-                    .error_for_status()?;
-                // A feed is text; a huge answer is a mistake or an attack.
-                const MAX_FEED: usize = 10 * 1024 * 1024;
-                if resp.content_length().is_some_and(|n| n > MAX_FEED as u64) {
-                    anyhow::bail!("the feed is larger than 10 MB");
-                }
-                let mut body = Vec::new();
-                while let Some(chunk) = resp.chunk().await? {
-                    if body.len() + chunk.len() > MAX_FEED {
-                        anyhow::bail!("the feed is larger than 10 MB");
-                    }
-                    body.extend_from_slice(&chunk);
-                }
-                Ok::<_, anyhow::Error>(String::from_utf8_lossy(&body).into_owned())
-            }
-            .await;
-            let (title, items, error) = match result {
-                Ok(xml) => {
-                    let (title, items) = rss::parse(&xml);
-                    let items = crate::feeds::only_matching(&feed.url, items);
-                    if items.is_empty() && title.is_none() {
-                        (
-                            None,
-                            Vec::new(),
-                            Some("not an RSS or Atom feed".to_string()),
-                        )
-                    } else {
-                        (title, items, None)
-                    }
-                }
-                Err(e) => (None, Vec::new(), Some(format!("{e:#}"))),
-            };
-            let matched: Vec<(RssItem, crate::settings::RssRule)> = self.with_rss(|r| {
-                let state = r.feeds.entry(feed.url.clone()).or_default();
-                let first_read = error.is_none() && state.updated.is_none();
-                state.error = error.clone();
-                state.updated = Some(now_ms());
-                if error.is_none() {
-                    state.title = title.clone().or(state.title.take());
-                    let mut merged = items.clone();
-                    for old in &state.items {
-                        if !merged.iter().any(|i| i.id == old.id) {
-                            merged.push(old.clone());
-                        }
-                    }
-                    merged.truncate(RSS_KEEP_ITEMS);
-                    state.items = merged;
-                }
-                let downloaded: HashSet<String> = r.downloaded.iter().cloned().collect();
-                let matched: Vec<(RssItem, crate::settings::RssRule)> = items
-                    .iter()
-                    .filter(|i| !downloaded.contains(&i.id))
-                    .filter(|i| {
-                        !(s.block_private_links && crate::util::private_network_link(&i.download))
-                    })
-                    .filter_map(|i| {
-                        s.rss_rules
-                            .iter()
-                            .find(|rule| rss::matches(rule, &feed.url, &i.title))
-                            .map(|rule| (i.clone(), rule.clone()))
-                    })
-                    .collect();
-                if first_read && matched.len() > RSS_FIRST_READ {
-                    // A new feed: take its newest matches, not its whole
-                    // history; the older ones count as seen.
-                    for (old, _) in &matched[RSS_FIRST_READ..] {
-                        r.downloaded.push(old.id.clone());
-                    }
-                    matched.into_iter().take(RSS_FIRST_READ).collect()
-                } else {
-                    matched
-                }
-            });
-            for (item, rule) in matched {
-                // A feed is fetched with no one watching: a name that only
-                // looks public must not reach devices on the local network.
-                if s.block_private_links
-                    && crate::util::resolves_private(&item.download, s.direct_dns()).await
-                {
-                    tracing::warn!("RSS: skipped {}: it points into the local network", item.download);
-                    continue;
-                }
-                if self
-                    .rss_add(&item, &rule.save_dir, rule.start_paused)
-                    .await
-                    .is_ok()
-                {
-                    added += 1;
-                }
-            }
-        }
-        self.save_rss();
-        drop(busy);
-        if added > 0 {
-            self.toast("info", format!("RSS: {added} new downloads"));
-        }
-        let _ = self.app.emit("rss://changed", ());
-        Ok(added)
-    }
-
-    async fn rss_add(self: &Arc<Self>, item: &RssItem, dir: &str, paused: bool) -> Result<String> {
-        let id = self
-            .add(AddRequest {
-                url: item.download.clone(),
-                kind: Some("auto".into()),
-                dir: (!dir.trim().is_empty()).then(|| dir.trim().to_string()),
-                page_title: Some(item.title.clone()),
-                start_paused: paused,
-                ..Default::default()
-            })
-            .await?;
-        self.remember_rss_item(&item.id);
-        Ok(id)
-    }
-
-    fn remember_rss_item(&self, item_id: &str) {
-        self.with_rss(|r| {
-            if r.downloaded.iter().any(|d| d == item_id) {
-                return;
-            }
-            r.downloaded.push(item_id.to_string());
-            let len = r.downloaded.len();
-            if len > RSS_KEEP_DOWNLOADED {
-                r.downloaded.drain(0..len - RSS_KEEP_DOWNLOADED);
-            }
-        });
-    }
-
-    pub fn rss_mark(&self, feed: &str, item_id: &str) -> Result<()> {
-        let known = self.with_rss(|r| {
-            r.feeds
-                .get(feed)
-                .is_some_and(|f| f.items.iter().any(|i| i.id == item_id))
-        });
-        anyhow::ensure!(known, "item not found");
-        self.remember_rss_item(item_id);
-        self.save_rss();
-        let _ = self.app.emit("rss://changed", ());
-        Ok(())
-    }
-
-    pub async fn rss_download(self: &Arc<Self>, feed: &str, item_id: &str) -> Result<String> {
-        let item = self
-            .with_rss(|r| {
-                r.feeds
-                    .get(feed)
-                    .and_then(|f| f.items.iter().find(|i| i.id == item_id).cloned())
-            })
-            .ok_or_else(|| anyhow!("item not found"))?;
-        let id = self.rss_add(&item, "", false).await?;
-        self.save_rss();
-        let _ = self.app.emit("rss://changed", ());
-        Ok(id)
-    }
 }
 
 #[cfg(test)]

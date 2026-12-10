@@ -249,7 +249,7 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
 };
 
 // Commands that return a list in the real backend: the mock answers [] instead of null.
-const LISTS = new Set(['captcha_list', 'discover_feeds', 'dns_presets', 'dns_test', 'download_history', 'network_adapters', 'notice_list', 'podcast_search', 'public_trackers', 'rss_feeds']);
+const LISTS = new Set(['captcha_list', 'dns_presets', 'dns_test', 'download_history', 'network_adapters', 'notice_list', 'public_trackers']);
 
 export async function installMock() {
   const internals = {

@@ -321,10 +321,6 @@ export interface Settings {
   altScheduleDays: number[];
   watchFolderEnabled: boolean;
   watchFolder: string;
-  rssEnabled: boolean;
-  rssInterval: number;
-  rssFeeds: RssFeed[];
-  rssRules: RssRule[];
   onCompleteCommand: string;
   markDownloads: boolean;
   askBeforeStartingPrograms: boolean;
@@ -570,14 +566,6 @@ export interface PageScan {
   isFile: boolean;
   contentType: string | null;
   links: FoundLink[];
-}
-
-export interface Podcast {
-  name: string;
-  author: string;
-  feedUrl: string;
-  artwork: string | null;
-  episodes: number | null;
 }
 
 export interface BackupFile {
@@ -846,40 +834,6 @@ export interface PageBatch {
   cookies?: BrowserCookie[];
   /** Archive passwords the page sent along (Click'n'Load); saved only when the batch is added. */
   passwords?: string[];
-}
-
-export interface RssFeed {
-  url: string;
-  name: string;
-  enabled: boolean;
-}
-
-export interface RssRule {
-  name: string;
-  enabled: boolean;
-  mustContain: string;
-  mustNotContain: string;
-  useRegex: boolean;
-  feeds: string[];
-  saveDir: string;
-  startPaused: boolean;
-}
-
-export interface RssItem {
-  id: string;
-  title: string;
-  download: string;
-  page?: string | null;
-  published?: string | null;
-  size?: number | null;
-}
-
-export interface FeedView {
-  url: string;
-  name: string;
-  enabled: boolean;
-  state: { title?: string | null; items: RssItem[]; error?: string | null; updated?: number | null };
-  downloaded: string[];
 }
 
 export interface Duplicate {

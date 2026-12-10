@@ -37,7 +37,6 @@ import { StatusBar } from './components/StatusBar';
 import { AddDialog, PendingHost } from './components/PendingHost';
 import { SettingsView } from './components/SettingsView';
 import { LinkGrabberPage } from './components/pages/LinkGrabber';
-import { RssPage } from './components/pages/Rss';
 import { StatsPage } from './components/pages/Stats';
 import { LibraryPage } from './components/pages/Library';
 import { EmptyState } from './components/common';
@@ -232,7 +231,6 @@ export function App() {
           <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
             <ErrorBoundary resetKey={page}>
             {page === 'grabber' && <LinkGrabberPage />}
-            {page === 'rss' && <RssPage />}
             {page === 'stats' && <StatsPage />}
             {page === 'history' && <LibraryPage />}
             </ErrorBoundary>
