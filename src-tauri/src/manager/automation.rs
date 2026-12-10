@@ -2109,6 +2109,15 @@ impl Manager {
             st.rss_busy = true;
             st.rss_last = Some(Instant::now());
         }
+        // Cleared however the refresh ends, a panic included; a flag left on
+        // would stop every later refresh until Segirt restarts.
+        struct Busy<'a>(&'a Manager);
+        impl Drop for Busy<'_> {
+            fn drop(&mut self) {
+                self.0.auto.lock().rss_busy = false;
+            }
+        }
+        let busy = Busy(self);
         let s = self.settings();
         let mut added = 0;
         for feed in s.rss_feeds.iter().filter(|f| f.enabled) {
@@ -2193,6 +2202,14 @@ impl Manager {
                 }
             });
             for (item, rule) in matched {
+                // A feed is fetched with no one watching: a name that only
+                // looks public must not reach devices on the local network.
+                if s.block_private_links
+                    && crate::util::resolves_private(&item.download, s.direct_dns()).await
+                {
+                    tracing::warn!("RSS: skipped {}: it points into the local network", item.download);
+                    continue;
+                }
                 if self
                     .rss_add(&item, &rule.save_dir, rule.start_paused)
                     .await
@@ -2203,7 +2220,7 @@ impl Manager {
             }
         }
         self.save_rss();
-        self.auto.lock().rss_busy = false;
+        drop(busy);
         if added > 0 {
             self.toast("info", format!("RSS: {added} new downloads"));
         }

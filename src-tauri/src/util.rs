@@ -615,6 +615,52 @@ pub fn public_image(url: Option<&str>) -> Option<String> {
     ((web && !private_network_link(u)) || lower.starts_with("data:image/")).then(|| u.to_string())
 }
 
+/// `private_network_link`, plus a name that only looks public: a domain whose
+/// DNS answer is a local address (`router.evil.example` → 192.168.1.1). Used
+/// for links that arrive without the user typing them. A DNS failure does not
+/// block; the download then fails on its own. With `lookup` false (Tor or a
+/// proxy: the name is resolved over there, and a local DNS query would leak
+/// it) only the address itself is checked.
+pub async fn resolves_private(url: &str, lookup: bool) -> bool {
+    if private_network_link(url) {
+        return true;
+    }
+    if !lookup {
+        return false;
+    }
+    let Ok(u) = url::Url::parse(url.trim()) else {
+        return false;
+    };
+    let Some(url::Host::Domain(host)) = u.host() else {
+        return false;
+    };
+    let port = u.port_or_known_default().unwrap_or(443);
+    let lookup = tokio::net::lookup_host((host.to_string(), port));
+    match tokio::time::timeout(std::time::Duration::from_secs(3), lookup).await {
+        Ok(Ok(addrs)) => addrs.into_iter().any(|a| private_ip(a.ip())),
+        _ => false,
+    }
+}
+
+/// Loopback, private (RFC 1918 / ULA), link-local or unspecified.
+pub fn private_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_unspecified()
+        }
+        std::net::IpAddr::V6(v6) => {
+            let seg = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (seg & 0xfe00) == 0xfc00
+                || (seg & 0xffc0) == 0xfe80
+                || v6
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| v4.is_private() || v4.is_loopback() || v4.is_link_local())
+        }
+    }
+}
+
 pub fn private_network_link(url: &str) -> bool {
     let Ok(u) = url::Url::parse(url.trim()) else {
         return false;
@@ -720,6 +766,20 @@ mod tests {
         let leftovers = broken_copies(&dir, "settings.json.");
         assert!(leftovers.iter().all(|l| !l.to_string_lossy().ends_with(".tmp")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn names_that_resolve_into_the_local_network_count_as_local() {
+        assert!(resolves_private("http://192.168.1.1/admin", false).await);
+        assert!(resolves_private("http://localhost/x", false).await);
+        // Without a lookup (Tor, proxy) a public-looking name is not resolved here.
+        assert!(!resolves_private("http://localtest.me/x", false).await);
+        // localtest.me is a public name whose DNS answer is 127.0.0.1. Skipped
+        // when this machine has no DNS.
+        if tokio::net::lookup_host(("localtest.me", 80)).await.is_ok() {
+            assert!(resolves_private("http://localtest.me/x", true).await);
+        }
+        assert!(!resolves_private("not a url", true).await);
     }
 
     #[test]

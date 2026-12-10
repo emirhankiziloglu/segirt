@@ -1283,7 +1283,12 @@ async fn worker(job: Arc<Job>, file: Arc<File>, cancel: CancellationToken) -> Re
                     return Err(e);
                 }
                 tracing::debug!("segment error (retry {errors}): {e:#}");
-                let backoff = Duration::from_millis(400 * 2u64.pow(errors.min(5)));
+                let mut backoff = Duration::from_millis(400 * 2u64.pow(errors.min(5)));
+                // A server that said how long to wait gets that wait, not a
+                // fresh request a second later that it refuses again.
+                if let Some(r) = e.downcast_ref::<Refused>() {
+                    backoff = backoff.max(Duration::from_secs(r.1.min(MAX_IN_RUN_WAIT)));
+                }
                 tokio::select! {
                     _ = cancel.cancelled() => return Ok(()),
                     _ = tokio::time::sleep(backoff) => {}
@@ -1367,7 +1372,7 @@ async fn fetch_segment(
             bail!("server ignored the range request (HTTP {status})");
         }
         if let Some(wait) = host_wait(status, resp.headers()) {
-            return Err(Refused(format!("HTTP {status}; the site asks to wait {wait} s")).into());
+            return Err(Refused(format!("HTTP {status}; the site asks to wait {wait} s"), wait).into());
         }
         bail!("HTTP {status}");
     }
@@ -1487,8 +1492,14 @@ async fn fetch_segment(
 
 pub const MAX_HOST_WAIT: u64 = 900;
 
+/// Longest Retry-After a running download waits out per connection; longer
+/// waits end the run and the download waits as a whole (`host_wait`).
+const MAX_IN_RUN_WAIT: u64 = 120;
+
+/// The server refused a connection (429/503); the number is how many
+/// seconds it asked to wait (Retry-After).
 #[derive(Debug)]
-struct Refused(String);
+struct Refused(String, u64);
 
 #[derive(Debug)]
 pub struct DiskError(pub std::io::Error);

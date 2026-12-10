@@ -1254,6 +1254,11 @@ impl Settings {
         })
     }
 
+    /// Whether names are looked up on this computer (no Tor, no manual proxy).
+    pub fn direct_dns(&self) -> bool {
+        !self.tor_enabled && self.proxy_mode != "manual"
+    }
+
     pub fn media_proxy(&self) -> Option<String> {
         if self.tor_enabled {
             Some(self.tor_proxy.clone())

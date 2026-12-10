@@ -403,6 +403,12 @@ async fn add(State(mgr): State<Arc<Manager>>, Json(body): Json<AddBody>) -> Resp
             start_paused: body.paused,
             ..Default::default()
         };
+        // The phone has no "download again?" question: a link that is already
+        // in the list is reported instead of added a second time.
+        if let Some(existing) = mgr.find_duplicate(&req) {
+            failed.push(json!({ "url": url, "error": format!("already in the list as {}", existing.name) }));
+            continue;
+        }
         match mgr.add(req).await {
             Ok(_) => added += 1,
             Err(e) => failed.push(json!({ "url": url, "error": format!("{e:#}") })),

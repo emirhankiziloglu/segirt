@@ -311,7 +311,8 @@ async fn download(
         );
     }
     only_browser_fields(&mut req);
-    if mgr.settings().block_private_links && crate::util::private_network_link(&req.url) {
+    let s = mgr.settings();
+    if s.block_private_links && crate::util::resolves_private(&req.url, s.direct_dns()).await {
         return (
             StatusCode::FORBIDDEN,
             Json(
