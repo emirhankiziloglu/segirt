@@ -62,7 +62,21 @@ impl Default for AutoState {
 static SCHEDULER_FIRED: parking_lot::Mutex<Vec<String>> = parking_lot::Mutex::new(Vec::new());
 static RETRIES: parking_lot::Mutex<Option<HashMap<String, (u32, Instant)>>> =
     parking_lot::Mutex::new(None);
+/// Matching items a feed may start on its first read (newest first).
+const RSS_FIRST_READ: usize = 3;
+
 static LOW_DISK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The archive each download is extracting right now, so removing the
+/// download can stop it.
+static EXTRACTING: parking_lot::Mutex<Option<HashMap<String, Arc<crate::unpack::Progress>>>> =
+    parking_lot::Mutex::new(None);
+
+/// Stops the extraction of a download that is being removed.
+pub(crate) fn cancel_extract(id: &str) {
+    if let Some(p) = EXTRACTING.lock().get_or_insert_with(HashMap::new).remove(id) {
+        p.cancelled.store(true, Ordering::Relaxed);
+    }
+}
 static OPENED_DIRS: parking_lot::Mutex<Option<HashMap<PathBuf, Instant>>> =
     parking_lot::Mutex::new(None);
 
@@ -284,12 +298,15 @@ fn idle_secs() -> Option<u64> {
 
 fn retryable(error: Option<&str>) -> bool {
     let e = error.unwrap_or_default().to_ascii_lowercase();
-    ![
-        "401",
-        "403",
-        "404",
-        "410",
-        "451",
+    // Status codes only as status codes: "404" inside a byte count or a file
+    // name must not stop retries.
+    let refused = ["401", "403", "404", "410", "451"].iter().any(|code| {
+        ["http ", "http error ", "status "]
+            .iter()
+            .any(|lead| e.contains(&format!("{lead}{code}")))
+    });
+    !refused
+        && ![
         "captcha",
         "sha-256",
         "threat",
@@ -573,7 +590,9 @@ impl Manager {
     fn disk_guard_tick(self: &Arc<Self>) {
         let s = self.settings();
         if s.min_free_gb == 0 {
-            LOW_DISK.store(false, Ordering::Relaxed);
+            if LOW_DISK.swap(false, Ordering::Relaxed) {
+                self.schedule();
+            }
             return;
         }
         let dir = if s.download_dir.trim().is_empty() {
@@ -586,10 +605,14 @@ impl Manager {
         };
         let limit = u64::from(s.min_free_gb) * 1024 * 1024 * 1024;
         if free >= limit {
-            LOW_DISK.store(false, Ordering::Relaxed);
+            if LOW_DISK.swap(false, Ordering::Relaxed) {
+                // Space is back: what waited in the queue may start.
+                self.schedule();
+            }
             return;
         }
-        if !self.busy() || LOW_DISK.swap(true, Ordering::Relaxed) {
+        // Set even when idle, so a resume or a new download waits too.
+        if LOW_DISK.swap(true, Ordering::Relaxed) || !self.busy() {
             return;
         }
         self.toast(
@@ -618,7 +641,16 @@ impl Manager {
             .filter(|e| e.rec.status == Status::Failed)
             .map(|e| (e.rec.id.clone(), retryable(e.rec.error.as_deref())))
             .collect();
-        map.retain(|id, _| failed.iter().any(|(f, _)| f == id));
+        // Keep the count while a retried download is queued or running again;
+        // forgetting it there would let `auto_retry_max` never be reached.
+        let unfinished: HashSet<String> = self
+            .entries
+            .lock()
+            .iter()
+            .filter(|e| e.rec.status != Status::Completed)
+            .map(|e| e.rec.id.clone())
+            .collect();
+        map.retain(|id, _| unfinished.contains(id));
         let wait = Duration::from_secs(u64::from(s.auto_retry_minutes) * 60);
         let mut due = Vec::new();
         for (id, ok) in failed {
@@ -880,6 +912,23 @@ impl Manager {
 
     /// Pauses downloads once the month's limit is used up, and resumes them in a new month or after
     /// the limit was raised or turned off.
+    /// Why queued downloads must not start now, if they must not: the drive
+    /// is nearly full, or the monthly data limit is used up. Pausing what runs
+    /// is not enough; a resume or a new download would start right away.
+    pub(crate) fn hold_reason(&self) -> Option<String> {
+        let s = self.settings();
+        if s.min_free_gb > 0 && LOW_DISK.load(Ordering::Relaxed) {
+            return Some(format!(
+                "less than {} GB is free on the download drive",
+                s.min_free_gb
+            ));
+        }
+        if s.data_cap_gb > 0 && crate::datacap::over_cap(self.usage.month_bytes(), s.data_cap_gb) {
+            return Some("the monthly data limit is used up".into());
+        }
+        None
+    }
+
     fn data_cap_tick(self: &Arc<Self>) {
         let cap = self.settings.read().data_cap_gb;
         let over = crate::datacap::over_cap(self.usage.month_bytes(), cap);
@@ -1643,8 +1692,15 @@ impl Manager {
             let mut dests: Vec<String> = Vec::new();
             let count = ready.len() as u32;
             for (index, archive) in ready.iter().enumerate() {
+                if this.record(&id).is_err() {
+                    break;
+                }
                 let dest = crate::unpack::target_dir(archive, s.extract_subfolder);
                 let progress = Arc::new(crate::unpack::Progress::default());
+                EXTRACTING
+                    .lock()
+                    .get_or_insert_with(HashMap::new)
+                    .insert(id.clone(), progress.clone());
                 let finished = Arc::new(AtomicBool::new(false));
                 let ticker = {
                     let (progress, finished, this, id) =
@@ -1684,6 +1740,7 @@ impl Manager {
                     })
                 };
                 let result = crate::unpack::extract(archive, &dest, &passwords, &progress);
+                EXTRACTING.lock().get_or_insert_with(HashMap::new).remove(&id);
                 finished.store(true, Ordering::Relaxed);
                 let _ = ticker.join();
                 match result {
@@ -2038,14 +2095,26 @@ impl Manager {
         let mut added = 0;
         for feed in s.rss_feeds.iter().filter(|f| f.enabled) {
             let result = async {
-                let resp = self
+                let mut resp = self
                     .api()
                     .get(&feed.url)
                     .timeout(Duration::from_secs(30))
                     .send()
                     .await?
                     .error_for_status()?;
-                Ok::<_, anyhow::Error>(resp.text().await?)
+                // A feed is text; a huge answer is a mistake or an attack.
+                const MAX_FEED: usize = 10 * 1024 * 1024;
+                if resp.content_length().is_some_and(|n| n > MAX_FEED as u64) {
+                    anyhow::bail!("the feed is larger than 10 MB");
+                }
+                let mut body = Vec::new();
+                while let Some(chunk) = resp.chunk().await? {
+                    if body.len() + chunk.len() > MAX_FEED {
+                        anyhow::bail!("the feed is larger than 10 MB");
+                    }
+                    body.extend_from_slice(&chunk);
+                }
+                Ok::<_, anyhow::Error>(String::from_utf8_lossy(&body).into_owned())
             }
             .await;
             let (title, items, error) = match result {
@@ -2066,6 +2135,7 @@ impl Manager {
             };
             let matched: Vec<(RssItem, crate::settings::RssRule)> = self.with_rss(|r| {
                 let state = r.feeds.entry(feed.url.clone()).or_default();
+                let first_read = error.is_none() && state.updated.is_none();
                 state.error = error.clone();
                 state.updated = Some(now_ms());
                 if error.is_none() {
@@ -2080,7 +2150,7 @@ impl Manager {
                     state.items = merged;
                 }
                 let downloaded: HashSet<String> = r.downloaded.iter().cloned().collect();
-                items
+                let matched: Vec<(RssItem, crate::settings::RssRule)> = items
                     .iter()
                     .filter(|i| !downloaded.contains(&i.id))
                     .filter(|i| {
@@ -2092,7 +2162,17 @@ impl Manager {
                             .find(|rule| rss::matches(rule, &feed.url, &i.title))
                             .map(|rule| (i.clone(), rule.clone()))
                     })
-                    .collect()
+                    .collect();
+                if first_read && matched.len() > RSS_FIRST_READ {
+                    // A new feed: take its newest matches, not its whole
+                    // history; the older ones count as seen.
+                    for (old, _) in &matched[RSS_FIRST_READ..] {
+                        r.downloaded.push(old.id.clone());
+                    }
+                    matched.into_iter().take(RSS_FIRST_READ).collect()
+                } else {
+                    matched
+                }
             });
             for (item, rule) in matched {
                 if self
@@ -2172,6 +2252,25 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retries_stop_only_for_real_status_codes() {
+        assert!(!retryable(Some("server answered HTTP 404")));
+        assert!(!retryable(Some("HTTP Error 403: Forbidden")));
+        assert!(retryable(Some("connection reset after 4040123 bytes")));
+        assert!(retryable(Some("could not write file_403.bin")));
+        assert!(retryable(Some("server answered HTTP 502")));
+        assert!(!retryable(Some("blocked by the site")));
+    }
+
+    #[test]
+    fn engine_server_errors_count_as_network_trouble() {
+        assert_eq!(crate::media::classify_failure("HTTP 502"), crate::media::Failure::Network);
+        assert_eq!(
+            crate::media::classify_failure("server answered HTTP 504 Gateway Timeout"),
+            crate::media::Failure::Network
+        );
+    }
 
     #[test]
     fn limits_come_back_soon_after_you_return() {

@@ -48,8 +48,15 @@ impl Limiter {
                 Duration::ZERO
             }
         };
-        if !wait.is_zero() {
-            tokio::time::sleep(wait).await;
+        // Sleep in short steps, so lifting the limit (rate 0) ends the wait
+        // instead of it running its full length.
+        let until = Instant::now() + wait;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() || self.rate.load(Ordering::Relaxed) == 0 {
+                break;
+            }
+            tokio::time::sleep(left.min(Duration::from_millis(250))).await;
         }
     }
 }

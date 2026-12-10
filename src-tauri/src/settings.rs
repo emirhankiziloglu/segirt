@@ -550,6 +550,19 @@ impl Settings {
 
     pub fn load(path: &Path) -> Self {
         let mut s = crate::util::read_json_recover::<Settings>(path).unwrap_or_default();
+        if s.settings_version > SETTINGS_VERSION {
+            // Written by a newer Segirt: this one drops the settings it does
+            // not know on its next save. Keep the newer file to go back to.
+            let mut keep = path.as_os_str().to_owned();
+            keep.push(format!(".v{}", s.settings_version));
+            if std::fs::copy(path, &keep).is_ok() {
+                tracing::warn!(
+                    "settings come from a newer Segirt (version {}); a copy was kept as {}",
+                    s.settings_version,
+                    Path::new(&keep).display()
+                );
+            }
+        }
         // A secret sealed for another Windows user or PC (a moved portable
         // folder, a reset profile) cannot be opened here. It stays sealed, and
         // is written back as it was, so moving the folder back restores it

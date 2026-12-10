@@ -50,6 +50,12 @@ pub fn service_name(url: &str) -> Option<&'static str> {
 }
 
 pub async fn resolve(client: &Client, url: &str) -> Result<Resolved> {
+    resolve_with(client, url, None).await
+}
+
+/// `resolve` with the browser's cookies for `url`, so files that need a login
+/// (a private Google Drive file) resolve too.
+pub async fn resolve_with(client: &Client, url: &str, cookie: Option<&str>) -> Result<Resolved> {
     let Ok(parsed) = Url::parse(url) else {
         return Ok(Resolved::direct(url, None));
     };
@@ -60,7 +66,7 @@ pub async fn resolve(client: &Client, url: &str) -> Result<Resolved> {
         .to_string();
     match host.as_str() {
         "mega.nz" | "mega.co.nz" | "mega.io" => resolve_mega(client, &parsed).await,
-        "drive.google.com" | "docs.google.com" => resolve_google(client, &parsed).await,
+        "drive.google.com" | "docs.google.com" => resolve_google(client, &parsed, cookie).await,
         "dropbox.com" => {
             let mut u = parsed.clone();
             let pairs: Vec<(String, String)> = parsed
@@ -162,7 +168,7 @@ fn google_file_id(url: &Url) -> Option<String> {
         .map(|(_, v)| v.into_owned())
 }
 
-async fn resolve_google(client: &Client, url: &Url) -> Result<Resolved> {
+async fn resolve_google(client: &Client, url: &Url, cookie: Option<&str>) -> Result<Resolved> {
     let Some(id) = google_file_id(url) else {
         return Ok(Resolved::direct(url.as_str(), Some("Google Drive")));
     };
@@ -185,7 +191,12 @@ async fn resolve_google(client: &Client, url: &Url) -> Result<Resolved> {
 
     let direct =
         format!("https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t");
-    let resp = client.get(&direct).send().await?;
+    let mut request = client.get(&direct);
+    // Google's session cookies live on .google.com, which covers this host.
+    if let Some(c) = cookie.filter(|c| !c.trim().is_empty()) {
+        request = request.header(reqwest::header::COOKIE, c);
+    }
+    let resp = request.send().await?;
     let is_html = resp
         .headers()
         .get(CONTENT_TYPE)

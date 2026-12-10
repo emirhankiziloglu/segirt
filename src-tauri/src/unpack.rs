@@ -189,6 +189,8 @@ fn safe_join(dest: &Path, name: &str) -> Option<PathBuf> {
     any.then_some(out)
 }
 
+const CANCELLED: &str = "extraction was cancelled";
+
 const BOMB: &str =
     "the archive unpacks to far more than its own size, so it was stopped (possible archive bomb)";
 
@@ -201,6 +203,8 @@ pub struct Progress {
     /// Entries left out: unsafe names (`..`, absolute paths) or links. An
     /// extraction that skipped any is not a full copy of the archive.
     pub skipped: AtomicU64,
+    /// Set when the download is removed: extraction stops at the next chunk.
+    pub cancelled: std::sync::atomic::AtomicBool,
     current: Mutex<String>,
 }
 
@@ -253,6 +257,11 @@ impl<'a> Budget<'a> {
         let mut file = std::io::BufWriter::with_capacity(1024 * 1024, File::create(to)?);
         let mut buf = vec![0u8; 1024 * 1024];
         loop {
+            if self.progress.cancelled.load(Ordering::Relaxed) {
+                drop(file);
+                let _ = std::fs::remove_file(to);
+                bail!("{CANCELLED}");
+            }
             let n = match from.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => n,
@@ -612,6 +621,7 @@ fn seven_zip_native(
         if !password.is_empty()
             || e.to_string().contains("archive bomb")
             || e.to_string().contains("free space")
+            || e.to_string() == CANCELLED
         {
             return Err(e);
         }
@@ -684,6 +694,9 @@ fn rar_native(first: &Path, password: &str, dest: &Path, progress: &Progress) ->
         let mut count = 0usize;
         let mut written = 0u64;
         let result: Result<usize> = loop {
+            if progress.cancelled.load(Ordering::Relaxed) {
+                break Err(anyhow!("{CANCELLED}"));
+            }
             let header = match cursor.read_header() {
                 Ok(Some(h)) => h,
                 Ok(None) => break Ok(count),

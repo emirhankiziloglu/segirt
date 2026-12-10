@@ -511,7 +511,15 @@ pub async fn probe(client: &Client, url: &str, headers: &HeaderMap) -> Result<Pr
         .await
         .with_context(|| format!("could not connect to {url}"))?;
     let status = resp.status();
-    if !status.is_success() {
+    // An empty file has no byte 0: servers answer the probe's range with 416
+    // and `Content-Range: bytes */0`. That is a file, not an error.
+    let empty_file = status == StatusCode::RANGE_NOT_SATISFIABLE
+        && resp
+            .headers()
+            .get(CONTENT_RANGE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.trim().ends_with("/0"));
+    if !status.is_success() && !empty_file {
         if let Some(wait) = host_wait(status, resp.headers()) {
             bail!("server answered HTTP {status}; the site asks to wait {wait} s");
         }
@@ -532,7 +540,9 @@ pub async fn probe(client: &Client, url: &str, headers: &HeaderMap) -> Result<Pr
         .or_else(|| util::filename_from_url(&final_url))
         .or_else(|| util::filename_from_url(url));
 
-    let (total, resumable) = if status == StatusCode::PARTIAL_CONTENT {
+    let (total, resumable) = if empty_file {
+        (None, false)
+    } else if status == StatusCode::PARTIAL_CONTENT {
         let total = resp
             .headers()
             .get(CONTENT_RANGE)
@@ -611,7 +621,10 @@ pub fn can_resume(
     let validator_ok = match (stored_validator, probe.validator.as_deref()) {
         (Some(a), Some(b)) => a == b,
         (Some(_), None) => false,
-        (None, _) => true,
+        // The server gives a validator now but gave none for the saved parts:
+        // nothing shows the parts belong to this version of the file.
+        (None, Some(_)) => false,
+        (None, None) => true,
     };
     probe.resumable
         && probe.total.is_some()
@@ -749,9 +762,16 @@ pub struct Job {
 }
 
 impl Job {
+    /// Waits for the speed limit, but not past a pause or cancel: at a very
+    /// low limit the wait can be minutes long.
     async fn throttle(&self, n: usize) {
-        for l in &self.limiters {
-            l.acquire(n).await;
+        tokio::select! {
+            _ = self.cancel.cancelled() => {}
+            _ = async {
+                for l in &self.limiters {
+                    l.acquire(n).await;
+                }
+            } => {}
         }
     }
 }
@@ -1357,6 +1377,8 @@ async fn fetch_segment(
         .and_then(|v| v.to_str().ok())
         .and_then(parse_content_range);
     match (served, remote_total) {
+        // 206 without saying which bytes: they cannot be placed safely.
+        (None, _) => bail!("the server sent part of the file without saying which part (no Content-Range)"),
         (Some((s, _, _)), _) if s != base + start => {
             bail!("server sent bytes from {s} instead of {}", base + start)
         }
@@ -1498,8 +1520,20 @@ fn host_wait(status: StatusCode, headers: &HeaderMap) -> Option<u64> {
     let asked = headers
         .get(reqwest::header::RETRY_AFTER)
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok());
+        .and_then(retry_after_secs);
     Some(asked.unwrap_or(30).clamp(1, MAX_HOST_WAIT))
+}
+
+/// `Retry-After` is either seconds (`120`) or an HTTP date
+/// (`Wed, 21 Oct 2026 07:28:00 GMT`).
+fn retry_after_secs(v: &str) -> Option<u64> {
+    let v = v.trim();
+    if let Ok(secs) = v.parse::<u64>() {
+        return Some(secs);
+    }
+    let at = chrono::DateTime::parse_from_rfc2822(v).ok()?;
+    let secs = (at.timestamp() - chrono::Utc::now().timestamp()).max(0);
+    Some(secs as u64)
 }
 
 fn parse_content_range(v: &str) -> Option<(u64, u64, Option<u64>)> {
@@ -2552,6 +2586,37 @@ mod resume_rule_tests {
         assert!(!can_resume(Some("\"v1\""), Some(100), None, &p));
         assert!(!can_resume(Some("\"v1\""), Some(100), Some(100), &probe(Some(100), false, Some("\"v1\""))));
         assert!(can_resume(None, Some(100), Some(100), &probe(Some(100), true, None)));
+        // A validator that appears now cannot vouch for parts saved without one.
+        assert!(!can_resume(None, Some(100), Some(100), &probe(Some(100), true, Some("\"v2\""))));
+    }
+
+    #[test]
+    fn reads_retry_after_in_both_forms() {
+        assert_eq!(retry_after_secs("120"), Some(120));
+        assert_eq!(retry_after_secs(" 7 "), Some(7));
+        let later = chrono::Utc::now() + chrono::Duration::seconds(90);
+        let date = later.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        let secs = retry_after_secs(&date).unwrap();
+        assert!((85..=91).contains(&secs), "{secs}");
+        let past = "Wed, 21 Oct 2015 07:28:00 GMT";
+        assert_eq!(retry_after_secs(past), Some(0));
+        assert_eq!(retry_after_secs("soon"), None);
+    }
+
+    #[tokio::test]
+    async fn lifting_the_limit_ends_a_long_wait() {
+        let l = std::sync::Arc::new(limiter::Limiter::new(1));
+        l.acquire(1).await;
+        let waiting = {
+            let l = l.clone();
+            tokio::spawn(async move { l.acquire(1_000_000).await })
+        };
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        l.set_rate(0);
+        tokio::time::timeout(Duration::from_secs(2), waiting)
+            .await
+            .expect("the wait did not end after the limit was lifted")
+            .unwrap();
     }
 
     #[test]

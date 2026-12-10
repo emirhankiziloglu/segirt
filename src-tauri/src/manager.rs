@@ -254,6 +254,10 @@ pub struct Manager {
     pub uninstall_requests: Mutex<std::collections::HashSet<String>>,
     pub pair_asked: Mutex<std::collections::HashSet<String>>,
     torrent_stalled: Mutex<std::collections::HashMap<String, Instant>>,
+    /// Info hashes the user removed but the engine may still hold (it was off
+    /// or failed to drop them). Kept on disk so a restart does not bring them
+    /// back as "missing from the list".
+    removed_torrents: Mutex<std::collections::HashSet<String>>,
     pub filter_status: Mutex<FilterStatus>,
     pub bridge: Mutex<BridgeStatus>,
     pub bridge_cancel: Mutex<CancellationToken>,
@@ -600,6 +604,12 @@ impl Manager {
                     if rec.hash_state == HashState::Verifying {
                         rec.hash_state = HashState::Pending;
                     }
+                    if rec.extract_state == "extracting" {
+                        // Segirt stopped mid-extraction; nothing will finish it.
+                        rec.extract_state = "failed".into();
+                        rec.extract_detail =
+                            Some("Segirt was closed while extracting. Extract again to finish.".into());
+                    }
                     if rec.queue_order == 0 {
                         rec.queue_order = rec.created_at;
                     }
@@ -615,6 +625,10 @@ impl Manager {
         let api_client = build_api_client(&settings);
         let tools = Tools::new(paths.tools.clone(), api_client.clone());
         let history = crate::extras::History::open(&paths.data);
+        let removed_torrents = util::read_json_recover::<std::collections::HashSet<String>>(
+            &paths.data.join("removed-torrents.json"),
+        )
+        .unwrap_or_default();
         let host_limits = crate::hostlimits::HostLimits::load(paths.data.join("host-limits.json"));
         let usage = crate::datacap::DataUsage::load(paths.data.join("data-usage.json"));
         crate::media::set_proxy(settings.media_proxy());
@@ -643,6 +657,7 @@ impl Manager {
             uninstall_requests: Mutex::new(std::collections::HashSet::new()),
             pair_asked: Mutex::new(std::collections::HashSet::new()),
             torrent_stalled: Mutex::new(std::collections::HashMap::new()),
+            removed_torrents: Mutex::new(removed_torrents),
             filter_status: Mutex::new(FilterStatus::default()),
             bridge: Mutex::new(BridgeStatus::default()),
             bridge_cancel: Mutex::new(CancellationToken::new()),
@@ -2299,6 +2314,9 @@ impl Manager {
     }
 
     pub fn schedule(self: &Arc<Self>) {
+        if self.hold_reason().is_some() {
+            return;
+        }
         let (max, extra, queues) = {
             let s = self.settings.read();
             let (max, extra) = if s.sequential {
@@ -2430,6 +2448,7 @@ impl Manager {
         let mut recoveries = 0u32;
         let mut waits = 0u32;
         let mut refreshes = 0u32;
+        let mut progress_at_expiry = 0u64;
         loop {
             if !self.wait_for_adapter(id, &cancel).await {
                 return Ok(false);
@@ -2466,6 +2485,13 @@ impl Manager {
                 continue;
             }
             if failure == media::Failure::Expired {
+                // Short-lived signed links expire again and again on a long
+                // download. Only expiries with no progress in between count.
+                let now = self.record(id).map(|r| r.downloaded).unwrap_or(0);
+                if now > progress_at_expiry {
+                    refreshes = 0;
+                }
+                progress_at_expiry = now;
                 refreshes += 1;
                 // A fresh link from the original address or the source page; without one, the
                 // download waits for the browser to send it again (manager/renew.rs).
@@ -2719,8 +2745,15 @@ impl Manager {
         let client = self.http.read().clone();
         self.with_entry(id, |e| e.live.phase = Some("connecting".into()));
 
-        let resolved = resolver::resolve(&client, &rec.url).await?;
-        let mut probe = engine::probe_with_fallback(&client, &resolved.url, &mut headers).await?;
+        // Pause must not wait for a slow server to answer these.
+        let resolved = tokio::select! {
+            _ = cancel.cancelled() => return Ok(false),
+            r = resolver::resolve_with(&client, &rec.url, rec.cookie_header.as_deref()) => r?,
+        };
+        let mut probe = tokio::select! {
+            _ = cancel.cancelled() => return Ok(false),
+            r = engine::probe_with_fallback(&client, &resolved.url, &mut headers) => r?,
+        };
         if headers.get(USER_AGENT).and_then(|v| v.to_str().ok()) == Some(engine::APP_USER_AGENT) {
             self.with_entry(id, |e| {
                 e.rec.user_agent = Some(engine::APP_USER_AGENT.to_string())
@@ -3689,7 +3722,35 @@ impl Manager {
 
     /// Torrents the engine runs that the list has no record of (the list file was written over,
     /// or Segirt was stopped at a bad moment) get a record back, so nothing downloads unseen.
+    fn mark_torrent_removed(&self, hash: &str, removed: bool) {
+        let hash = hash.to_ascii_lowercase();
+        let mut set = self.removed_torrents.lock();
+        let changed = if removed { set.insert(hash) } else { set.remove(&hash) };
+        if changed {
+            if let Ok(bytes) = serde_json::to_vec(&*set) {
+                if let Err(e) = util::write_durable(&self.paths.data.join("removed-torrents.json"), &bytes) {
+                    tracing::warn!("could not save removed torrents: {e}");
+                }
+            }
+        }
+    }
+
     fn adopt_orphan_torrents(self: &Arc<Self>, engine: &Arc<TorrentEngine>) {
+        // Torrents the user removed while the engine could not drop them:
+        // drop them now instead of adopting them.
+        let removed: Vec<String> = self.removed_torrents.lock().iter().cloned().collect();
+        for hash in removed {
+            if engine.handle(&hash).is_none() {
+                self.mark_torrent_removed(&hash, false);
+                continue;
+            }
+            let (this, engine) = (self.clone(), engine.clone());
+            tauri::async_runtime::spawn(async move {
+                if engine.remove(&hash, false).await.is_ok() {
+                    this.mark_torrent_removed(&hash, false);
+                }
+            });
+        }
         let known: std::collections::HashSet<String> = self
             .entries
             .lock()
@@ -3698,7 +3759,8 @@ impl Manager {
             .collect();
         let mut adopted = Vec::new();
         for t in engine.torrents() {
-            if known.contains(&t.info_hash.to_ascii_lowercase()) {
+            let hash = t.info_hash.to_ascii_lowercase();
+            if known.contains(&hash) || self.removed_torrents.lock().contains(&hash) {
                 continue;
             }
             let files = engine.files(&t.info_hash);
@@ -3765,6 +3827,18 @@ impl Manager {
                 opts.trackers.clone(),
             )
             .await?;
+        if self.record(id).is_err() {
+            // Removed while the metadata was on its way: the engine must not
+            // keep downloading it with no entry in the list. Files are left
+            // alone; the folder may hold data the user already had.
+            self.mark_torrent_removed(&added.info_hash, true);
+            if engine.remove(&added.info_hash, false).await.is_ok() {
+                self.mark_torrent_removed(&added.info_hash, false);
+            }
+            return Ok(());
+        }
+        // Added again after an earlier removal: it is wanted now.
+        self.mark_torrent_removed(&added.info_hash, false);
         let torrent_file = match &added.torrent_bytes {
             Some(bytes) => {
                 std::fs::create_dir_all(&self.paths.torrents).ok();
@@ -4108,7 +4182,13 @@ impl Manager {
             }
         } else {
             self.with_entry(id, |e| {
-                if matches!(e.rec.status, Status::Paused | Status::Failed) && e.run.is_none() {
+                // A run that is still stopping after a pause counts too: the
+                // download waits in the queue and starts once that run ends,
+                // instead of the resume being ignored.
+                let stopping = e.run.as_ref().is_some_and(|r| r.cancel.is_cancelled());
+                if matches!(e.rec.status, Status::Paused | Status::Failed)
+                    && (e.run.is_none() || stopping)
+                {
                     e.rec.status = Status::Queued;
                     e.rec.error = None;
                     if e.rec.hash_state == HashState::Mismatch {
@@ -4118,6 +4198,9 @@ impl Manager {
                     }
                 }
             });
+            if let Some(why) = self.hold_reason() {
+                self.toast("warning", format!("The download waits in the queue: {why}"));
+            }
             self.schedule();
         }
         self.mark_dirty();
@@ -4149,15 +4232,22 @@ impl Manager {
         if let Some(run) = &entry.run {
             run.cancel.cancel();
         }
+        automation::cancel_extract(id);
         let rec = entry.rec.clone();
         if rec.kind == Kind::Torrent {
             let mut engine_deleted = false;
             if let Some(hash) = rec.torrent.as_ref().and_then(|t| t.info_hash.clone()) {
+                // Before the engine may start: starting it adopts torrents
+                // without a record, which would bring this one straight back.
+                self.mark_torrent_removed(&hash, true);
                 if let Ok(engine) = self.torrent_engine().await {
                     engine_deleted = engine
                         .remove(&hash, delete_files && shred.is_none())
                         .await
                         .is_ok();
+                }
+                if engine_deleted {
+                    self.mark_torrent_removed(&hash, false);
                 }
                 let _ = std::fs::remove_file(self.paths.torrents.join(format!("{hash}.torrent")));
             }
@@ -4197,6 +4287,7 @@ impl Manager {
         } else {
             let handle = entry.run.and_then(|r| r.handle);
             let cookies = rec.media.as_ref().and_then(|m| m.cookies_file.clone());
+            let removed_at = std::time::SystemTime::now();
             let this = self.clone();
             tauri::async_runtime::spawn(async move {
                 if let Some(h) = handle {
@@ -4218,8 +4309,20 @@ impl Manager {
                         targets.extend(m.files.iter().map(PathBuf::from));
                     }
                 }
+                // A run that was renaming its `.part` when the remove came in
+                // finishes into the final file; that file is this download's.
+                let just_finished = rec.status == Status::Active
+                    && rec.kind == Kind::Http
+                    && !util::part_path(&path).exists()
+                    && std::fs::metadata(&path)
+                        .and_then(|m| m.modified())
+                        .is_ok_and(|t| {
+                            t + Duration::from_secs(60) >= removed_at
+                        });
                 if delete_files
-                    && (rec.status == Status::Completed || rec.status == Status::Failed)
+                    && (rec.status == Status::Completed
+                        || rec.status == Status::Failed
+                        || just_finished)
                     && !rec.name.trim().is_empty()
                 {
                     targets.push(path);

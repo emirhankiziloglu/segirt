@@ -1359,10 +1359,12 @@ pub fn classify_failure(error: &str) -> Failure {
         "unable to merge",
         "could not find codec parameters",
     ];
-    const NETWORK: [&str; 30] = [
+    const NETWORK: [&str; 31] = [
         "unable to download",
         "http error 403",
         "http error 5",
+        // Segirt's own engine: "HTTP 502", "server answered HTTP 503".
+        "http 5",
         "timed out",
         "timeout",
         "connection reset",
