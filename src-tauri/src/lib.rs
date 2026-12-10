@@ -30,6 +30,7 @@ pub mod packaged;
 mod portable;
 mod protection;
 mod remote;
+mod remote_devices;
 mod remote_archive;
 mod resolver;
 mod rss;
@@ -444,6 +445,9 @@ pub fn run() {
             commands::stop_phone_share,
             commands::remote_status,
             commands::remote_new_password,
+            commands::remote_pair,
+            commands::remote_devices,
+            commands::remote_revoke,
             commands::login_test,
             commands::virustotal_check,
             commands::captcha_open,

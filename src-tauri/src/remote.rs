@@ -65,11 +65,15 @@ pub fn restart(mgr: Arc<Manager>) {
             error: None,
         };
     }
+    crate::remote_devices::load(&mgr.paths.data);
     if !settings.remote_enabled {
         return;
     }
-    if settings.remote_password.chars().count() < 8 {
-        SHARED.lock().status.error = Some("set a password of at least 8 characters first".into());
+    // A password is optional now: paired devices sign their requests instead.
+    // One that is set must still be long enough to be worth anything.
+    let password = settings.remote_password.chars().count();
+    if password > 0 && password < 8 {
+        SHARED.lock().status.error = Some("the password needs at least 8 characters".into());
         return;
     }
     tauri::async_runtime::spawn(serve(mgr, settings.remote_port, settings.remote_lan, token));
@@ -191,6 +195,43 @@ fn bearer(headers: &HeaderMap) -> Option<&str> {
 }
 
 async fn require_session(req: Request, next: Next) -> Response {
+    // A paired device: it signs the request instead of sending a secret.
+    if req.headers().contains_key(crate::remote_devices::DEVICE_HEADER) {
+        let (parts, body) = req.into_parts();
+        let Ok(bytes) = axum::body::to_bytes(body, 1 << 20).await else {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(json!({ "error": "request too large" })),
+            )
+                .into_response();
+        };
+        let path = parts
+            .uri
+            .path_and_query()
+            .map(|p| p.as_str().to_string())
+            .unwrap_or_else(|| parts.uri.path().to_string());
+        let agent = parts
+            .headers
+            .get(header::USER_AGENT)
+            .and_then(|v| v.to_str().ok());
+        return match crate::remote_devices::verify(
+            parts.method.as_str(),
+            &path,
+            &parts.headers,
+            &bytes,
+            agent,
+        ) {
+            Ok(_) => {
+                next.run(Request::from_parts(parts, axum::body::Body::from(bytes)))
+                    .await
+            }
+            Err(why) => (
+                StatusCode::UNAUTHORIZED,
+                Json(json!({ "error": why, "device": true })),
+            )
+                .into_response(),
+        };
+    }
     let ok = bearer(req.headers()).is_some_and(|token| {
         let mut shared = SHARED.lock();
         let now = Instant::now();
