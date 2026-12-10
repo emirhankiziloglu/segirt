@@ -263,12 +263,15 @@ pub fn unregister(data_dir: &Path) {
     {
         use std::os::windows::process::CommandExt;
         for vendor in VENDORS {
+            let key = format!(r"HKCU\Software\{vendor}\NativeMessagingHosts\{HOST_NAME}");
+            // The key is shared by every Segirt copy (installed, portable).
+            // Remove it only when it points at this copy's own manifest, or a
+            // portable copy would cut an installed Segirt off from the browser.
+            if !reg_get(&key).is_some_and(|v| points_into(&v, data_dir)) {
+                continue;
+            }
             let _ = Command::new("reg")
-                .args([
-                    "delete",
-                    &format!(r"HKCU\Software\{vendor}\NativeMessagingHosts\{HOST_NAME}"),
-                    "/f",
-                ])
+                .args(["delete", &key, "/f"])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -302,7 +305,13 @@ pub fn register(data_dir: &Path, trusted: &[String]) {
         let changed =
             write_if_changed(&chromium_file, &chromium) | write_if_changed(&firefox_file, &firefox);
         let stamp = base.join("registered");
-        if !changed && stamp.is_file() {
+        // Another Segirt copy (portable, or a second install) may have taken
+        // the shared key since; only skip when it still points here.
+        let still_ours = reg_get(&format!(
+            r"HKCU\Software\Google\Chrome\NativeMessagingHosts\{HOST_NAME}"
+        ))
+        .is_some_and(|v| points_into(&v, data_dir));
+        if !changed && stamp.is_file() && still_ours {
             return;
         }
         let mut ok = true;
@@ -373,6 +382,33 @@ pub fn register(data_dir: &Path, trusted: &[String]) {
 }
 
 #[cfg(windows)]
+fn reg_get(key: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let out = Command::new("reg")
+        .args(["query", key, "/ve"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(0x0800_0000)
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .find_map(|l| l.split_once("REG_SZ").map(|(_, v)| v.trim().to_string()))
+}
+
+/// Whether a registered manifest path lies inside `dir`.
+#[cfg(windows)]
+fn points_into(value: &str, dir: &Path) -> bool {
+    let dir = dir.to_string_lossy().to_lowercase();
+    let dir = dir.trim_end_matches('\\');
+    let value = value.trim_matches('"').to_lowercase();
+    !dir.is_empty() && value.starts_with(&format!("{dir}\\"))
+}
+
+#[cfg(windows)]
 fn reg_set(key: &str, value: &Path) -> bool {
     use std::os::windows::process::CommandExt;
     Command::new("reg")
@@ -391,6 +427,26 @@ fn reg_set(key: &str, value: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn only_its_own_registration_counts_as_its_own() {
+        let data = Path::new(r"C:\Users\x\Segirt Portable\data");
+        assert!(points_into(
+            r"C:\Users\x\Segirt Portable\data\native-host\chromium\com.segirt.downloadmanager.json",
+            data
+        ));
+        assert!(points_into(
+            r"c:\users\x\segirt portable\DATA\native-host\firefox\a.json",
+            data
+        ));
+        assert!(!points_into(
+            r"C:\Users\x\AppData\Roaming\com.segirt.downloadmanager\native-host\chromium\a.json",
+            data
+        ));
+        // A sibling folder whose name starts the same is not inside.
+        assert!(!points_into(r"C:\Users\x\Segirt Portable\data2\a.json", data));
+    }
 
     #[test]
     fn detects_browser_invocations() {

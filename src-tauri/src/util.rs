@@ -605,6 +605,16 @@ pub fn web_link(url: &str) -> bool {
     url::Url::parse(url.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
 }
 
+/// A thumbnail the UI may load: a web or inline image, never an address on
+/// the local network (a page could otherwise make Segirt's window send
+/// requests to the router or NAS just by naming them as its picture).
+pub fn public_image(url: Option<&str>) -> Option<String> {
+    let u = url?.trim();
+    let lower = u.to_ascii_lowercase();
+    let web = lower.starts_with("https://") || lower.starts_with("http://");
+    ((web && !private_network_link(u)) || lower.starts_with("data:image/")).then(|| u.to_string())
+}
+
 pub fn private_network_link(url: &str) -> bool {
     let Ok(u) = url::Url::parse(url.trim()) else {
         return false;
@@ -710,6 +720,18 @@ mod tests {
         let leftovers = broken_copies(&dir, "settings.json.");
         assert!(leftovers.iter().all(|l| !l.to_string_lossy().ends_with(".tmp")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn thumbnails_never_point_into_the_local_network() {
+        let ok = |u: &str| public_image(Some(u)).is_some();
+        assert!(ok("https://i.ytimg.com/vi/x/hq.jpg"));
+        assert!(ok("data:image/png;base64,AAAA"));
+        assert!(!ok("http://192.168.1.1/cgi-bin/reboot"));
+        assert!(!ok("http://localhost:8080/x.png"));
+        assert!(!ok("file:///C:/secret.png"));
+        assert!(!ok("javascript:alert(1)"));
+        assert_eq!(public_image(None), None);
     }
 
     #[test]

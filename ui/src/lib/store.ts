@@ -326,6 +326,8 @@ export async function addChecked(request: AddRequest, confirmDuplicate: (name: s
 }
 
 let started = false;
+/** Download events seen so far; tells whether one arrived while bootstrap was on its way. */
+let downloadEvents = 0;
 const stops: UnlistenFn[] = [];
 
 /** Main window boot: listeners first (buffering nothing is lost), then bootstrap. */
@@ -334,8 +336,12 @@ export async function initMain() {
   started = true;
   try {
     stops.push(
-      await listen<Download[]>('downloads://changed', (e) => set({ ...track(state.downloads, e.payload, true), downloads: e.payload })),
+      await listen<Download[]>('downloads://changed', (e) => {
+        downloadEvents++;
+        set({ ...track(state.downloads, e.payload, true), downloads: e.payload });
+      }),
       await listen<Download[]>('downloads://patch', (e) => {
+        downloadEvents++;
         const byId = new Map(state.downloads.map((d) => [d.id, d]));
         const prev = e.payload.map((p) => byId.get(p.id)).filter((d): d is Download => !!d);
         set({ ...track(prev, e.payload, false), downloads: mergePatch(state.downloads, e.payload) });
@@ -351,6 +357,7 @@ export async function initMain() {
       await listen<PowerCountdown | null>('power://countdown', (e) => set({ power: e.payload })),
       await listen<{ id: string | null }>('app://select', (e) => set({ selectId: e.payload?.id ?? null }))
     );
+    const seenBefore = downloadEvents;
     const boot = await api.bootstrap();
     await loadLanguage(boot.settings.language);
     set({
@@ -360,6 +367,13 @@ export async function initMain() {
       version: boot.version,
       langRev: state.langRev + 1
     });
+    // A change that arrived meanwhile may be newer than the snapshot just applied.
+    if (downloadEvents !== seenBefore) {
+      api
+        .downloads()
+        .then((downloads) => set({ downloads }))
+        .catch(() => {});
+    }
     api.bridgeStatus().then((bridge) => set({ bridge })).catch(() => {});
     api.powerStatus().then((power) => set({ power })).catch(() => {});
     api.globalStats().then((stats) => set({ stats })).catch(() => {});

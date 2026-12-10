@@ -142,6 +142,19 @@ impl std::fmt::Display for WrongPassword {
 
 impl std::error::Error for WrongPassword {}
 
+/// Writing the extracted file failed (disk full, file locked, bad path).
+/// Kept apart from read errors, which a wrong password also causes.
+#[derive(Debug)]
+pub struct WriteFailed(std::io::Error);
+
+impl std::fmt::Display for WriteFailed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "could not write the extracted file: {}", self.0)
+    }
+}
+
+impl std::error::Error for WriteFailed {}
+
 #[derive(Debug, Default, PartialEq)]
 pub struct Outcome {
     pub files: usize,
@@ -191,6 +204,39 @@ fn safe_join(dest: &Path, name: &str) -> Option<PathBuf> {
 
 const CANCELLED: &str = "extraction was cancelled";
 
+/// The path an entry is written to. In the archive's own folder an entry
+/// replaces what an earlier extraction left; next to the archive, among the
+/// user's files, an existing file is kept and the entry gets a free name.
+fn claim(progress: &Progress, out: PathBuf) -> PathBuf {
+    let out = if progress.keep_existing.load(Ordering::Relaxed) && out.exists() {
+        let dir = out.parent().unwrap_or(Path::new(".")).to_path_buf();
+        let name = out
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        crate::util::unique_path(&dir, &name)
+    } else {
+        out
+    };
+    if let Ok(mut c) = progress.created.lock() {
+        c.push(out.clone());
+    }
+    out
+}
+
+/// Removes what a failed attempt wrote, so a failure leaves no half output
+/// and a retry with the next password does not see its own files as the user's.
+fn remove_created(progress: &Progress) {
+    let files = progress
+        .created
+        .lock()
+        .map(|mut c| std::mem::take(&mut *c))
+        .unwrap_or_default();
+    for f in files {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
 const BOMB: &str =
     "the archive unpacks to far more than its own size, so it was stopped (possible archive bomb)";
 
@@ -205,6 +251,11 @@ pub struct Progress {
     pub skipped: AtomicU64,
     /// Set when the download is removed: extraction stops at the next chunk.
     pub cancelled: std::sync::atomic::AtomicBool,
+    /// Extracting next to the archive, among the user's own files: never
+    /// write over a file that is already there.
+    keep_existing: std::sync::atomic::AtomicBool,
+    /// Files this extraction wrote, removed again if it fails.
+    created: Mutex<Vec<PathBuf>>,
     current: Mutex<String>,
 }
 
@@ -254,7 +305,10 @@ impl<'a> Budget<'a> {
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let mut file = std::io::BufWriter::with_capacity(1024 * 1024, File::create(to)?);
+        let mut file = std::io::BufWriter::with_capacity(
+            1024 * 1024,
+            File::create(to).map_err(WriteFailed)?,
+        );
         let mut buf = vec![0u8; 1024 * 1024];
         loop {
             if self.progress.cancelled.load(Ordering::Relaxed) {
@@ -278,12 +332,12 @@ impl<'a> Budget<'a> {
                 bail!("{BOMB}");
             }
             self.left -= n as u64;
-            file.write_all(&buf[..n])?;
+            file.write_all(&buf[..n]).map_err(WriteFailed)?;
             if self.count_output {
                 self.progress.add(n as u64);
             }
         }
-        file.flush()?;
+        file.flush().map_err(WriteFailed)?;
         Ok(())
     }
 }
@@ -525,6 +579,7 @@ fn zip_native(
             std::fs::create_dir_all(&out)?;
             continue;
         }
+        let out = claim(progress, out);
         progress.file(&name);
         let entry = if encrypted {
             match zip.by_index_decrypt(i, password.as_bytes()) {
@@ -540,7 +595,11 @@ fn zip_native(
                 count += 1;
                 progress.file_done();
             }
-            Err(_) if encrypted => {
+            Err(e) if encrypted
+                && !e.is::<WriteFailed>()
+                && e.to_string() != CANCELLED
+                && !e.to_string().contains("archive bomb") =>
+            {
                 let _ = std::fs::remove_file(&out);
                 return Err(WrongPassword.into());
             }
@@ -599,6 +658,7 @@ fn seven_zip_native(
         if !entry.has_stream {
             return Ok(true);
         }
+        let out = claim(progress, out);
         progress.file(&entry.name);
         match budget.copy(data, &out) {
             Ok(()) => {
@@ -622,6 +682,7 @@ fn seven_zip_native(
             || e.to_string().contains("archive bomb")
             || e.to_string().contains("free space")
             || e.to_string() == CANCELLED
+            || e.is::<WriteFailed>()
         {
             return Err(e);
         }
@@ -714,6 +775,7 @@ fn rar_native(first: &Path, password: &str, dest: &Path, progress: &Progress) ->
             };
             let next = match safe_join(dest, &name) {
                 Some(out) if is_file => {
+                    let out = claim(progress, out);
                     if let Some(parent) = out.parent() {
                         let _ = std::fs::create_dir_all(parent);
                     }
@@ -811,6 +873,7 @@ fn tar_native(path: &Path, codec: Codec, dest: &Path, progress: &Progress) -> Re
                 std::fs::create_dir_all(&out)?;
             }
             tar::EntryType::Regular | tar::EntryType::Continuous | tar::EntryType::GNUSparse => {
+                let out = claim(progress, out);
                 progress.file(&name);
                 budget.copy(&mut entry, &out)?;
                 progress.file_done();
@@ -832,6 +895,7 @@ fn stream_native(path: &Path, codec: Codec, dest: &Path, progress: &Progress) ->
     progress.files_total.store(1, Ordering::Relaxed);
     let name = stream_name(path);
     let out = safe_join(dest, &name).ok_or_else(|| anyhow!("the file name is not usable"))?;
+    let out = claim(progress, out);
     let input = Counted {
         inner: std::io::BufReader::with_capacity(1024 * 1024, File::open(path)?),
         progress,
@@ -868,6 +932,8 @@ pub fn extract(
             tried.push(p);
         }
     }
+    let beside_archive = path.parent().is_some_and(|p| p == dest);
+    progress.keep_existing.store(beside_archive, Ordering::Relaxed);
     let mut last: Option<anyhow::Error> = None;
     for pw in tried {
         for counter in [&progress.done, &progress.files, &progress.skipped] {
@@ -875,13 +941,22 @@ pub fn extract(
         }
         match extract_with(path, pw, dest, progress) {
             Ok(files) => {
+                if let Ok(mut c) = progress.created.lock() {
+                    c.clear();
+                }
                 return Ok(Outcome {
                     files,
                     password: (!pw.is_empty()).then(|| pw.to_string()),
-                })
+                });
             }
-            Err(e) if e.downcast_ref::<WrongPassword>().is_some() => last = Some(e),
-            Err(e) => return Err(e),
+            Err(e) if e.downcast_ref::<WrongPassword>().is_some() => {
+                remove_created(progress);
+                last = Some(e);
+            }
+            Err(e) => {
+                remove_created(progress);
+                return Err(e);
+            }
         }
     }
     Err(last.unwrap_or_else(|| WrongPassword.into()))

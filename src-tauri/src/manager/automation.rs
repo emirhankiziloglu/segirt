@@ -1934,13 +1934,31 @@ impl Manager {
             Some(f) => PathBuf::from(f),
             None => PathBuf::from(&rec.dir).join(&rec.name),
         };
-        let quote = |p: &str| format!("\"{}\"", p.replace('"', ""));
-        let line = command
-            .replace("{file}", &quote(&file.to_string_lossy()))
-            .replace("{dir}", &quote(&rec.dir))
-            .replace("{name}", &quote(&rec.name))
-            .replace("{url}", &quote(&rec.url));
-        if let Err(e) = shell(&line).spawn() {
+        // The values come from the server (file name, URL). They go in
+        // through environment variables, which the shell expands once, so a
+        // `%PATH%` or `&` inside a file name stays text. A quote or a trailing
+        // backslash could still end the quoted argument early; both are cut.
+        let clean = |v: &str| v.replace('"', "").trim_end_matches('\\').to_string();
+        let values = [
+            ("{file}", "SEGIRT_FILE", clean(&file.to_string_lossy())),
+            ("{dir}", "SEGIRT_DIR", clean(&rec.dir)),
+            ("{name}", "SEGIRT_NAME", clean(&rec.name)),
+            ("{url}", "SEGIRT_URL", clean(&rec.url)),
+        ];
+        let mut line = command;
+        for (placeholder, var, _) in &values {
+            let reference = if cfg!(windows) {
+                format!("\"%{var}%\"")
+            } else {
+                format!("\"${var}\"")
+            };
+            line = line.replace(placeholder, &reference);
+        }
+        let mut cmd = shell(&line);
+        for (_, var, value) in &values {
+            cmd.env(var, value);
+        }
+        if let Err(e) = cmd.spawn() {
             tracing::warn!("on-complete command failed: {e}");
         }
     }
@@ -2252,6 +2270,19 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn file_names_cannot_expand_or_chain_commands() {
+        let hostile = "report%PATH%&echo INJECTED.pdf";
+        let out = shell("echo \"%SEGIRT_NAME%\"")
+            .env("SEGIRT_NAME", hostile)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(text.contains("report%PATH%&echo INJECTED.pdf"), "{text}");
+        assert!(!text.lines().any(|l| l.trim() == "INJECTED.pdf"), "{text}");
+    }
 
     #[test]
     fn retries_stop_only_for_real_status_codes() {

@@ -23,14 +23,18 @@ pub async fn build(
     let mut lines: Vec<String> = Vec::new();
     for src in sources.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
         let raw = if src.starts_with("http://") || src.starts_with("https://") {
-            client
-                .get(src)
-                .send()
-                .await?
-                .error_for_status()?
-                .bytes()
-                .await?
-                .to_vec()
+            let mut resp = client.get(src).send().await?.error_for_status()?;
+            if resp.content_length().is_some_and(|n| n > MAX_DOWNLOAD) {
+                bail!("{src} is larger than {} MB", MAX_DOWNLOAD >> 20);
+            }
+            let mut raw = Vec::new();
+            while let Some(chunk) = resp.chunk().await? {
+                if raw.len() as u64 + chunk.len() as u64 > MAX_DOWNLOAD {
+                    bail!("{src} is larger than {} MB", MAX_DOWNLOAD >> 20);
+                }
+                raw.extend_from_slice(&chunk);
+            }
+            raw
         } else {
             tokio::fs::read(src.trim_start_matches("file://"))
                 .await
@@ -51,11 +55,21 @@ pub async fn build(
     Ok(lines.len())
 }
 
+/// Block lists are a few MB packed; these limits only stop a mistake or a
+/// compression bomb from filling the memory.
+const MAX_DOWNLOAD: u64 = 128 << 20;
+const MAX_TEXT: u64 = 512 << 20;
+
 fn decode(raw: Vec<u8>) -> Result<String> {
     if raw.starts_with(&[0x1f, 0x8b]) {
-        let mut s = String::new();
-        flate2::read::GzDecoder::new(&raw[..]).read_to_string(&mut s)?;
-        return Ok(s);
+        let mut buf = Vec::new();
+        flate2::read::GzDecoder::new(&raw[..])
+            .take(MAX_TEXT + 1)
+            .read_to_end(&mut buf)?;
+        if buf.len() as u64 > MAX_TEXT {
+            bail!("the block list unpacks to more than {} MB", MAX_TEXT >> 20);
+        }
+        return Ok(String::from_utf8_lossy(&buf).into_owned());
     }
     if raw.starts_with(b"PK") {
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(raw))?;
@@ -64,7 +78,11 @@ fn decode(raw: Vec<u8>) -> Result<String> {
             let mut entry = zip.by_index(i)?;
             if entry.is_file() {
                 let mut buf = Vec::new();
-                entry.read_to_end(&mut buf)?;
+                let left = MAX_TEXT.saturating_sub(out.len() as u64);
+                (&mut entry).take(left + 1).read_to_end(&mut buf)?;
+                if buf.len() as u64 > left {
+                    bail!("the block list unpacks to more than {} MB", MAX_TEXT >> 20);
+                }
                 out.push_str(&String::from_utf8_lossy(&buf));
                 out.push('\n');
             }

@@ -119,7 +119,14 @@ mod tests {
     use super::*;
 
     fn temp() -> PathBuf {
-        std::env::temp_dir().join(format!("segirt-hostlimits-{}-{}.json", std::process::id(), now()))
+        // Tests run in parallel: the time alone can repeat within a second.
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "segirt-hostlimits-{}-{}-{n}.json",
+            std::process::id(),
+            now()
+        ))
     }
 
     #[test]

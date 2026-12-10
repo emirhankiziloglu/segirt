@@ -1064,6 +1064,18 @@ impl Manager {
                 tracing::warn!("too many requests are waiting for an answer; one was dropped");
                 return;
             }
+            let mut p = p;
+            match &mut p {
+                Pending::Add { request } | Pending::Duplicate { request, .. } => {
+                    request.thumbnail = util::public_image(request.thumbnail.as_deref());
+                }
+                Pending::Batch { batch } => {
+                    for item in &mut batch.items {
+                        item.thumbnail = util::public_image(item.thumbnail.as_deref());
+                    }
+                }
+                _ => {}
+            }
             if let Pending::Pair { origin } = &p {
                 if pending
                     .iter()
@@ -2080,7 +2092,7 @@ impl Manager {
                 quality,
                 playlist: req.playlist,
                 cookies_file,
-                thumbnail: req.thumbnail.clone(),
+                thumbnail: util::public_image(req.thumbnail.as_deref()),
                 files: Vec::new(),
                 // a bare stream (an .m3u8 caught on a page) has no title of its own: it is named after the page
                 filename: req
@@ -4358,13 +4370,28 @@ impl Manager {
         };
         let (done, failed) = crate::shred::shred_paths(targets, passes).await;
         if done.files > 0 {
+            // Overwriting in place only reliably destroys data on a hard disk.
+            let promise = if done.uncertain {
+                "On an SSD or a drive Segirt cannot identify, overwriting cannot guarantee the old data is gone."
+            } else {
+                "They cannot be recovered."
+            };
             self.toast(
                 "success",
                 format!(
-                    "Shredded {} file(s), {}, with {} pass(es). They cannot be recovered.",
+                    "Shredded {} file(s), {}, with {} pass(es). {promise}",
                     done.files,
                     crate::unpack::size_text(done.bytes),
                     done.passes
+                ),
+            );
+        }
+        if done.linked > 0 {
+            self.toast(
+                "warning",
+                format!(
+                    "{} file(s) had another name on the disk (a hard link), so they were deleted but not overwritten: overwriting would have destroyed the other copy too.",
+                    done.linked
                 ),
             );
         }

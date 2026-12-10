@@ -13,6 +13,12 @@ pub struct Shredded {
     pub files: u64,
     pub bytes: u64,
     pub passes: u32,
+    /// Files that had other hard links: only this name was deleted, because
+    /// overwriting would have destroyed the other copies too.
+    pub linked: u64,
+    /// Some files were on an SSD or a drive whose kind is unknown, where an
+    /// overwrite in place cannot promise the old data is gone.
+    pub uncertain: bool,
 }
 
 impl Shredded {
@@ -20,7 +26,40 @@ impl Shredded {
         self.files += other.files;
         self.bytes += other.bytes;
         self.passes = self.passes.max(other.passes);
+        self.linked += other.linked;
+        self.uncertain |= other.uncertain;
     }
+}
+
+/// How many names (hard links) the file's data has.
+#[cfg(windows)]
+fn link_count(path: &Path) -> u32 {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    };
+    let Ok(file) = OpenOptions::new().access_mode(0).share_mode(7).open(path) else {
+        return 1;
+    };
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, &mut info) };
+    if ok == 0 {
+        1
+    } else {
+        info.nNumberOfLinks.max(1)
+    }
+}
+
+#[cfg(unix)]
+fn link_count(path: &Path) -> u32 {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).map(|m| m.nlink() as u32).unwrap_or(1)
+}
+
+#[cfg(not(any(windows, unix)))]
+fn link_count(_path: &Path) -> u32 {
+    1
 }
 
 pub fn passes_for(setting: u32, ssd: Option<bool>) -> u32 {
@@ -217,6 +256,15 @@ fn hidden_name(path: &Path) -> PathBuf {
 
 fn shred_file(path: &Path, passes: u32, noise: &mut Noise) -> io::Result<Shredded> {
     let meta = std::fs::metadata(path)?;
+    if link_count(path) > 1 {
+        // The same data lives under another name (maybe outside the
+        // download folder): overwriting it would destroy that copy too.
+        std::fs::remove_file(path)?;
+        return Ok(Shredded {
+            linked: 1,
+            ..Shredded::default()
+        });
+    }
     if meta.permissions().readonly() {
         let mut p = meta.permissions();
         #[allow(clippy::permissions_set_readonly_false)]
@@ -246,6 +294,7 @@ fn shred_file(path: &Path, passes: u32, noise: &mut Noise) -> io::Result<Shredde
         files: 1,
         bytes,
         passes,
+        ..Shredded::default()
     })
 }
 
@@ -260,14 +309,28 @@ fn shred_tree(path: &Path, setting: u32, noise: &mut Noise) -> io::Result<Shredd
             .map(|_| Shredded::default());
     }
     if meta.is_dir() {
+        // One locked file does not stop the rest of the folder; the first
+        // error is reported once everything else is done.
         let mut total = Shredded::default();
+        let mut first_error = None;
         for entry in std::fs::read_dir(path)? {
-            total.add(shred_tree(&entry?.path(), setting, noise)?);
+            match entry.and_then(|e| shred_tree(&e.path(), setting, noise)) {
+                Ok(done) => total.add(done),
+                Err(e) => {
+                    first_error.get_or_insert(e);
+                }
+            }
+        }
+        if let Some(e) = first_error {
+            return Err(e);
         }
         std::fs::remove_dir(path)?;
         return Ok(total);
     }
-    shred_file(path, passes_for(setting, is_ssd(path)), noise)
+    let ssd = is_ssd(path);
+    let mut done = shred_file(path, passes_for(setting, ssd), noise)?;
+    done.uncertain = done.files > 0 && ssd != Some(false);
+    Ok(done)
 }
 
 pub fn shred_path(path: &Path, setting: u32) -> io::Result<Shredded> {
@@ -453,6 +516,20 @@ mod tests {
         assert_eq!(done.bytes, 5_000_003);
         assert!(!root.exists());
         assert_eq!(std::fs::read(&outside).unwrap(), b"stay");
+    }
+
+    #[test]
+    fn a_hard_linked_file_is_deleted_without_destroying_the_other_copy() {
+        let dir = tempdir();
+        let file = dir.path().join("movie.mkv");
+        let other = dir.path().join("library-copy.mkv");
+        std::fs::write(&file, b"precious bytes").unwrap();
+        std::fs::hard_link(&file, &other).unwrap();
+        let done = shred_path(&file, 1).unwrap();
+        assert_eq!(done.linked, 1);
+        assert_eq!(done.files, 0);
+        assert!(!file.exists());
+        assert_eq!(std::fs::read(&other).unwrap(), b"precious bytes");
     }
 
     #[test]
