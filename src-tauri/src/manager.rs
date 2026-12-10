@@ -2632,6 +2632,9 @@ impl Manager {
             e.live.speed = 0;
             e.live.eta = None;
             e.live.connections = 0;
+            // The run is over; a failed or paused row must not keep showing
+            // "connecting" or "downloading".
+            e.live.phase = None;
             match &result {
                 Ok(true) => {
                     if e.rec.status != Status::Failed {
