@@ -1246,52 +1246,6 @@ pub fn network_adapters() -> Vec<crate::net::Adapter> {
 }
 
 #[tauri::command]
-pub fn remote_status() -> crate::remote::RemoteStatus {
-    crate::remote::status()
-}
-
-/// A new pairing link and its QR code. The device secret is in the link's
-/// `#fragment`, which the phone's browser never sends over the network.
-#[tauri::command]
-pub fn remote_pair() -> R<serde_json::Value> {
-    let status = crate::remote::status();
-    let Some(base) = status.addresses.first().cloned().filter(|_| status.running) else {
-        return Err("turn on remote control first".into());
-    };
-    let (id, secret) = crate::remote_devices::pair();
-    let url = format!("{base}/#pair={id}.{secret}");
-    let svg = qr_svg(url.clone())?;
-    Ok(serde_json::json!({ "id": id, "url": url, "svg": svg }))
-}
-
-#[tauri::command]
-pub fn remote_devices() -> Vec<crate::remote_devices::DeviceView> {
-    crate::remote_devices::list()
-}
-
-#[tauri::command]
-pub fn remote_revoke(id: String) -> bool {
-    crate::remote_devices::revoke(&id)
-}
-
-#[tauri::command]
-pub fn remote_new_password() -> String {
-    const CHARS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-    let a = uuid::Uuid::new_v4().as_u128();
-    let b = uuid::Uuid::new_v4().as_u128();
-    (0..14)
-        .map(|i| {
-            let n = if i < 7 {
-                a >> (i * 16)
-            } else {
-                b >> ((i - 7) * 16)
-            };
-            CHARS[(n % CHARS.len() as u128) as usize] as char
-        })
-        .collect()
-}
-
-#[tauri::command]
 pub async fn login_test(mgr: Mgr<'_>, login: crate::settings::SiteLogin) -> R<u16> {
     mgr.test_login(login).await.map_err(anyhow_err)
 }

@@ -4,13 +4,12 @@
  * It is never bundled: main.tsx imports it only when import.meta.env.DEV is true
  * and the page runs outside Tauri.
  */
-import type { Download, RemoteDevice, Settings } from '../types';
+import type { Download, Settings } from '../types';
 // Real backend defaults (regenerate with the ignored test settings::segirt_defaults::dump_default_settings).
 import defaults from './default-settings.json';
 
 const now = Date.now();
 const MB = 1024 * 1024;
-let remoteDevices: RemoteDevice[] = [{ id: 'a1b2c3d4e5f60718', name: 'iPhone (Safari)', created: now - 3 * 86400_000, lastSeen: now - 120_000, used: true }];
 
 function dl(p: Partial<Download> & Pick<Download, 'id' | 'name' | 'status' | 'category'>): Download {
   return {
@@ -177,18 +176,6 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     comment: null
   }),
   find_duplicate: () => null,
-  // Remote control pairing: one phone already paired, a new code waits until "scanned" (?scanned).
-  remote_status: () => ({ running: true, port: 6880, addresses: ['http://192.168.1.20:6880', 'http://127.0.0.1:6880'], error: null }),
-  remote_devices: () => remoteDevices,
-  remote_pair: () => {
-    const id = Math.random().toString(16).slice(2, 18).padEnd(16, '0');
-    remoteDevices.push({ id, name: 'New device', created: Date.now(), lastSeen: null, used: /[?&]scanned/.test(location.search) });
-    return { id, url: `http://192.168.1.20:6880/#pair=${id}.secret`, svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><path d="M0 0h7v7H0zM14 0h7v7h-7zM0 14h7v7H0zM9 9h3v3H9zM15 15h3v3h-3z"/></svg>' };
-  },
-  remote_revoke: (a) => {
-    remoteDevices = remoteDevices.filter((d) => d.id !== a.id);
-    return true;
-  },
   add_download: () => 'new',
   // Download windows: ?browser=chrome|edge|firefox|brave|opera|operagx and ?progress=<id> pick what to show.
   ask_request: () => {

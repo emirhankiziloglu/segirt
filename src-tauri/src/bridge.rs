@@ -55,7 +55,7 @@ fn token_ok(mgr: &Manager, headers: &HeaderMap) -> bool {
     headers
         .get(TOKEN_HEADER)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|t| crate::remote::same(t.trim(), &mgr.bridge_token))
+        .is_some_and(|t| crate::util::same_secret(t.trim(), &mgr.bridge_token))
 }
 
 /// A paired extension that did not send the token (or sent an old one).

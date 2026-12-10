@@ -111,12 +111,6 @@ pub struct Settings {
     pub dns_provider: String,
     pub dns_custom: Vec<DnsEntry>,
     pub bind_address: String,
-    pub remote_enabled: bool,
-    pub remote_port: u16,
-    pub remote_password: String,
-    pub remote_lan: bool,
-    pub remote_allow_add: bool,
-    pub remote_allow_delete: bool,
     pub privacy_no_referrer: bool,
     pub privacy_clear_finished_on_exit: bool,
     pub privacy_clear_cookies_on_exit: bool,
@@ -375,12 +369,6 @@ impl Default for Settings {
             bind_address: String::new(),
             dns_provider: "cloudflare".into(),
             dns_custom: Vec::new(),
-            remote_enabled: false,
-            remote_port: 6880,
-            remote_password: String::new(),
-            remote_lan: false,
-            remote_allow_add: true,
-            remote_allow_delete: false,
             privacy_no_referrer: false,
             privacy_clear_finished_on_exit: false,
             privacy_clear_cookies_on_exit: false,
@@ -580,7 +568,6 @@ impl Settings {
             open(&mut l.password);
         }
         open(&mut s.proxy_password);
-        open(&mut s.remote_password);
         if s.virustotal_key.is_empty() && !s.virustotal_key_protected.is_empty() {
             match crate::secret::unprotect(&s.virustotal_key_protected) {
                 Some(key) => {
@@ -614,7 +601,6 @@ impl Settings {
             seal(&mut l.password);
         }
         seal(&mut s.proxy_password);
-        seal(&mut s.remote_password);
         if !s.virustotal_key.is_empty() {
             s.virustotal_key_protected.clear();
             if let Some(sealed) = crate::secret::protect(&s.virustotal_key) {
@@ -875,10 +861,6 @@ impl Settings {
             }
         }
         self.file_rules.retain(|r| !r.pattern.trim().is_empty());
-        if self.remote_port < 1024 {
-            self.remote_port = 6810;
-        }
-        self.remote_password = self.remote_password.trim().to_string();
         if self.dns_mode != "custom" {
             self.dns_mode = "system".into();
         }
@@ -1265,13 +1247,6 @@ impl Settings {
         } else {
             self.proxy_url()
         }
-    }
-
-    pub fn remote_differs(&self, other: &Settings) -> bool {
-        self.remote_enabled != other.remote_enabled
-            || self.remote_port != other.remote_port
-            || self.remote_password != other.remote_password
-            || self.remote_lan != other.remote_lan
     }
 
     pub fn network_differs(&self, other: &Settings) -> bool {

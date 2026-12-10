@@ -739,9 +739,6 @@ impl Manager {
         if old.bridge_enabled != new.bridge_enabled || old.bridge_port != new.bridge_port {
             crate::bridge::restart(self.clone());
         }
-        if old.remote_differs(&new) {
-            crate::remote::restart(self.clone());
-        }
         if old.click_n_load != new.click_n_load {
             crate::clicknload::restart(self.clone());
         }

@@ -35,8 +35,7 @@ import type {
   UpdateReport,
   ComponentUpdate,
   PowerCountdown,
-  Notice,
-  RemoteDevice
+  Notice
 } from '../types';
 
 /** A finished download shared on the local network for a phone. */
@@ -81,11 +80,6 @@ export const api = {
   torDetect: () => invoke<string | null>('tor_detect'),
   torCheck: (proxy: string) => invoke<{ isTor: boolean; ip: string }>('tor_check', { proxy }),
   dnsPresets: () => invoke<DnsPreset[]>('dns_presets'),
-  remoteStatus: () => invoke<{ running: boolean; port: number; addresses: string[]; error: string | null }>('remote_status'),
-  remoteNewPassword: () => invoke<string>('remote_new_password'),
-  remotePair: () => invoke<{ id: string; url: string; svg: string }>('remote_pair'),
-  remoteDevices: () => invoke<RemoteDevice[]>('remote_devices'),
-  remoteRevoke: (id: string) => invoke<boolean>('remote_revoke', { id }),
   loginTest: (login: SiteLogin) => invoke<number>('login_test', { login }),
   qrSvg: (text: string) => invoke<string>('qr_svg', { text }),
   shareToPhone: (id: string) => invoke<PhoneShare>('share_to_phone', { id }),

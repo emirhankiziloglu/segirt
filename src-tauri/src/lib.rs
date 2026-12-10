@@ -29,8 +29,6 @@ mod phoneshare;
 pub mod packaged;
 mod portable;
 mod protection;
-mod remote;
-mod remote_devices;
 mod remote_archive;
 mod resolver;
 mod rss;
@@ -291,7 +289,6 @@ pub fn run() {
                 show_main_window(&handle);
             }
             bridge::restart(mgr.clone());
-            remote::restart(mgr.clone());
             clicknload::restart(mgr.clone());
             tauri::async_runtime::spawn(mgr.clone().background());
             handle_args(&handle, std::env::args().skip(1));
@@ -443,11 +440,6 @@ pub fn run() {
             commands::qr_svg,
             commands::share_to_phone,
             commands::stop_phone_share,
-            commands::remote_status,
-            commands::remote_new_password,
-            commands::remote_pair,
-            commands::remote_devices,
-            commands::remote_revoke,
             commands::login_test,
             commands::virustotal_check,
             commands::captcha_open,

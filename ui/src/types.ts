@@ -181,12 +181,6 @@ export interface Settings {
   dnsProvider: string;
   dnsCustom: DnsEntry[];
   bindAddress: string;
-  remoteEnabled: boolean;
-  remotePort: number;
-  remotePassword: string;
-  remoteLan: boolean;
-  remoteAllowAdd: boolean;
-  remoteAllowDelete: boolean;
   privacyNoReferrer: boolean;
   privacyClearFinishedOnExit: boolean;
   privacyClearCookiesOnExit: boolean;
@@ -842,16 +836,6 @@ export interface BatchItem {
   filename?: string | null;
   thumbnail?: string | null;
   referrer?: string | null;
-}
-
-/** A phone or tablet paired with the remote control (never carries its secret). */
-export interface RemoteDevice {
-  id: string;
-  name: string;
-  created: number;
-  lastSeen: number | null;
-  /** False until the pairing QR code was scanned; unused codes expire after 10 minutes. */
-  used: boolean;
 }
 
 export interface PageBatch {

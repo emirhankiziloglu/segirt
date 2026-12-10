@@ -314,6 +314,17 @@ pub fn filename_from_disposition(value: &str) -> Option<String> {
 }
 
 /// `downloads.json` → `downloads.json.bak`: the version before the last save.
+/// Compares two secrets in constant time (no early exit that would tell an
+/// attacker how much of a guess was right).
+pub fn same_secret(a: &str, b: &str) -> bool {
+    use sha2::{Digest, Sha256};
+    let (x, y) = (Sha256::digest(a.as_bytes()), Sha256::digest(b.as_bytes()));
+    x.iter()
+        .zip(y.iter())
+        .fold(0u8, |acc, (p, q)| acc | (p ^ q))
+        == 0
+}
+
 pub fn backup_path(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
     s.push(".bak");

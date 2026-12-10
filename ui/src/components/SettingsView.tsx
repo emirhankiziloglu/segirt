@@ -29,7 +29,6 @@ import {
   Rss,
   Search,
   ShieldCheck,
-  Smartphone,
   Upload,
   Link2,
   ArrowDownUp,
@@ -71,7 +70,6 @@ import {
   WatchFolderSettings
 } from './settings/Torrent';
 import { RssSettings } from './settings/Rss';
-import { RemoteSettings } from './settings/Remote';
 import { MediaSettings } from './settings/Media';
 import { ComponentsSettings } from './settings/Components';
 import { AllOptionsContext } from './settings/kit';
@@ -126,7 +124,6 @@ const SECTIONS: SectionDef[] = [
   { id: 'torrentqueue', group: 'Media', parent: 'torrent', label: 'Queueing', icon: Clock, render: TorrentQueueSettings, keywords: 'queue active seeds kuyruk' },
   { id: 'watch', group: 'Media', parent: 'torrent', label: 'Watch Folder', icon: FolderInput, render: WatchFolderSettings, keywords: 'watch folder izlenen klasör' },
   { id: 'rss', group: 'Media', label: 'RSS Feeds', icon: Rss, render: RssSettings, keywords: 'rss feed atom podcast besleme' },
-  { id: 'remote', group: 'Media', label: 'Remote control', icon: Smartphone, render: RemoteSettings, keywords: 'remote phone qr web uzaktan telefon' },
   { id: 'components', group: 'Media', label: 'Components', icon: Puzzle, render: ComponentsSettings, keywords: 'components ffmpeg deno yt-dlp bileşen' },
 
   { id: 'about', group: 'About', label: 'About', icon: Info, render: AboutSettings, keywords: 'version license about sürüm lisans hakkında' }

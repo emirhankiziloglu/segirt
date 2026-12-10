@@ -388,7 +388,6 @@ pub fn strip_secrets(s: &mut Settings) {
     }
     s.virustotal_key.clear();
     s.proxy_password.clear();
-    s.remote_password.clear();
     s.virustotal_key_protected.clear();
     s.extract_passwords.clear();
 }
@@ -403,9 +402,6 @@ pub fn keep_secrets(imported: &mut Settings, current: &Settings) {
     }
     if imported.proxy_password.is_empty() && imported.proxy_user == current.proxy_user {
         imported.proxy_password = current.proxy_password.clone();
-    }
-    if imported.remote_password.is_empty() {
-        imported.remote_password = current.remote_password.clone();
     }
     if imported.virustotal_key.is_empty() {
         imported.virustotal_key = current.virustotal_key.clone();
@@ -422,12 +418,6 @@ pub fn keep_secrets(imported: &mut Settings, current: &Settings) {
 pub fn keep_exposure(imported: &mut Settings, current: &Settings) {
     imported.on_complete_command = current.on_complete_command.clone();
     imported.ask_before_starting_programs = current.ask_before_starting_programs;
-    imported.remote_enabled = current.remote_enabled;
-    imported.remote_lan = current.remote_lan;
-    imported.remote_port = current.remote_port;
-    imported.remote_password = current.remote_password.clone();
-    imported.remote_allow_add = current.remote_allow_add;
-    imported.remote_allow_delete = current.remote_allow_delete;
     imported.bridge_enabled = current.bridge_enabled;
     imported.bridge_port = current.bridge_port;
     imported.bridge_require_pairing = current.bridge_require_pairing;
@@ -447,17 +437,13 @@ mod tests {
         let current = Settings::default();
         let mut imported = Settings::default();
         imported.on_complete_command = "calc.exe".into();
-        imported.remote_enabled = true;
-        imported.remote_lan = true;
-        imported.remote_password = "attacker1".into();
+        imported.click_n_load = !current.click_n_load;
         imported.trusted_extensions = vec!["chrome-extension://evil".into()];
         imported.bridge_require_pairing = !current.bridge_require_pairing;
         imported.speed_limit = 123;
         keep_exposure(&mut imported, &current);
         assert_eq!(imported.on_complete_command, current.on_complete_command);
-        assert_eq!(imported.remote_enabled, current.remote_enabled);
-        assert_eq!(imported.remote_lan, current.remote_lan);
-        assert_eq!(imported.remote_password, current.remote_password);
+        assert_eq!(imported.click_n_load, current.click_n_load);
         assert_eq!(imported.trusted_extensions, current.trusted_extensions);
         assert_eq!(imported.bridge_require_pairing, current.bridge_require_pairing);
         // Everything else still comes from the backup.

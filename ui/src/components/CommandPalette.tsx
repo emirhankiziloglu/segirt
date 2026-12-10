@@ -39,7 +39,6 @@ import {
   Network,
   PackageOpen,
   Puzzle,
-  Smartphone,
   FolderPlus
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -107,7 +106,6 @@ const SETTINGS_SECTIONS: [string, string, LucideIcon][] = [
   ['media', 'Media (yt-dlp)', Film],
   ['torrent', 'Torrent', Magnet],
   ['rss', 'RSS Feeds', Rss],
-  ['remote', 'Remote control', Smartphone],
   ['components', 'Components', Puzzle],
   ['about', 'About', Info]
 ];
