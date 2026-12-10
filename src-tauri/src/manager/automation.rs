@@ -1632,6 +1632,9 @@ impl Manager {
             None => saved.clone(),
         };
         self.mark_dirty();
+        // A torrent's archive is its data: removing it breaks seeding and
+        // makes the torrent fetch it again.
+        let keep_source = rec.kind == Kind::Torrent;
         let this = self.clone();
         let id = rec.id.clone();
         tauri::async_runtime::spawn_blocking(move || {
@@ -1687,7 +1690,24 @@ impl Manager {
                     Ok(out) => {
                         files += out.files;
                         dests.push(dest.to_string_lossy().into_owned());
-                        for p in crate::unpack::parts_of(archive) {
+                        let skipped = progress.skipped.load(Ordering::Relaxed);
+                        let expected = progress.files_total.load(Ordering::Relaxed);
+                        let complete = out.files > 0
+                            && skipped == 0
+                            && (out.files as u64) >= expected;
+                        if !complete && s.archive_after_extract != "keep" {
+                            tracing::warn!(
+                                "kept {}: {} of {expected} file(s) extracted, {skipped} skipped",
+                                archive.display(),
+                                out.files
+                            );
+                        }
+                        let parts = if complete && !keep_source {
+                            crate::unpack::parts_of(archive)
+                        } else {
+                            Vec::new()
+                        };
+                        for p in parts {
                             let done = match s.archive_after_extract.as_str() {
                                 "delete" => std::fs::remove_file(&p),
                                 "recycle" => crate::shred::to_recycle_bin(&p),
@@ -2019,7 +2039,7 @@ impl Manager {
         for feed in s.rss_feeds.iter().filter(|f| f.enabled) {
             let result = async {
                 let resp = self
-                    .api_client
+                    .api()
                     .get(&feed.url)
                     .timeout(Duration::from_secs(30))
                     .send()
@@ -2063,6 +2083,9 @@ impl Manager {
                 items
                     .iter()
                     .filter(|i| !downloaded.contains(&i.id))
+                    .filter(|i| {
+                        !(s.block_private_links && crate::util::private_network_link(&i.download))
+                    })
                     .filter_map(|i| {
                         s.rss_rules
                             .iter()

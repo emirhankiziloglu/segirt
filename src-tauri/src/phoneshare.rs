@@ -56,7 +56,25 @@ fn lan_address() -> Option<IpAddr> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("192.0.2.1:9").ok()?;
     let ip = socket.local_addr().ok()?.ip();
-    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+    // The file server has only its link as a password. It must not open on an
+    // address the internet can reach (a public IP, some VPN adapters).
+    is_private(&ip).then_some(ip)
+}
+
+fn is_private(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_private()
+                || v4.is_link_local()
+                // Carrier-grade NAT range, also used by Tailscale.
+                || (o[0] == 100 && (64..128).contains(&o[1]))
+        }
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
 }
 
 fn token() -> String {
@@ -74,7 +92,9 @@ pub async fn share(path: PathBuf) -> Result<Shared> {
     if !meta.is_file() {
         bail!("only files can be sent to a phone");
     }
-    let ip = lan_address().context("this computer is not connected to a local network")?;
+    let ip = lan_address().context(
+        "this computer is not on a home or office network (it may use a public address or a VPN), so the file is not shared",
+    )?;
     let listener = tokio::net::TcpListener::bind(SocketAddr::new(ip, 0))
         .await
         .context("could not open a port on the local network")?;
@@ -195,6 +215,16 @@ async fn file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shares_only_on_private_networks() {
+        for ip in ["192.168.1.5", "10.0.0.2", "172.20.1.1", "169.254.3.4", "100.101.1.1", "fd00::1", "fe80::1"] {
+            assert!(is_private(&ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["8.8.8.8", "81.82.83.84", "100.200.1.1", "2a02:1810::1"] {
+            assert!(!is_private(&ip.parse().unwrap()), "{ip}");
+        }
+    }
 
     #[test]
     fn reads_single_byte_ranges() {

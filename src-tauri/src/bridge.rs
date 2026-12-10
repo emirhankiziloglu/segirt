@@ -275,6 +275,20 @@ async fn activity(
     (StatusCode::OK, Json(json!({ "ok": true })))
 }
 
+/// The bridge trusts the caller only by its `Origin` header, which any local
+/// program can set. The extension never sends a folder, a file on disk or
+/// passwords, so those are cleared: a caller pretending to be the extension
+/// cannot choose where files go or feed Segirt a local torrent file.
+fn only_browser_fields(req: &mut AddRequest) {
+    req.dir = None;
+    req.torrent_file = None;
+    req.login_user = None;
+    req.login_password = None;
+    req.remember_login = false;
+    req.extract_password = None;
+    req.archive = None;
+}
+
 async fn download(
     State(mgr): State<Arc<Manager>>,
     headers: HeaderMap,
@@ -296,6 +310,7 @@ async fn download(
             Json(json!({ "error": "missing url" })),
         );
     }
+    only_browser_fields(&mut req);
     if mgr.settings().block_private_links && crate::util::private_network_link(&req.url) {
         return (
             StatusCode::FORBIDDEN,

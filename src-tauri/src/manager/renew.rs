@@ -80,6 +80,9 @@ async fn serves_same_file(
     rec: &DownloadRecord,
 ) -> bool {
     let mut headers = headers.clone();
+    // The record's cookies and login belong to its own site; a link found on
+    // some page may point anywhere.
+    crate::engine::keep_credentials_on_origin(&mut headers, &rec.url, url);
     let Ok(probe) = crate::engine::probe_with_fallback(client, url, &mut headers).await else {
         return false;
     };
@@ -108,15 +111,23 @@ pub(crate) async fn fresh_link(
         .clone()
         .filter(|p| crate::util::web_link(p) && !crate::model::same_link(p, &rec.url))
     {
+        let mut page_headers = headers.clone();
+        crate::engine::keep_credentials_on_origin(&mut page_headers, &rec.url, &page);
         if let Ok((base, _, html)) =
-            crate::crawl::fetch_html(client, &page, headers.clone(), 20).await
+            crate::crawl::fetch_html(client, &page, page_headers, 20).await
         {
             let (_, found) = crate::crawl::extract(&base, &html);
             let links: Vec<String> = found.into_iter().map(|f| f.url).collect();
             tries.extend(candidates(rec, &links));
         }
     }
+    let has_login = !rec.login_user.is_empty();
     for url in tries {
+        // A per-download login would be sent to whatever host the record
+        // points at next, so it never moves to another site.
+        if has_login && crate::engine::cross_origin(&rec.url, &url) {
+            continue;
+        }
         if serves_same_file(client, headers, &url, rec).await {
             return Some(url);
         }
@@ -139,7 +150,12 @@ impl Manager {
             return false;
         };
         tracing::info!("{}: renewed an expired link", rec.name);
+        let moved = crate::engine::cross_origin(&rec.url, &url);
         self.with_entry(id, |e| {
+            if moved {
+                // Browser cookies were captured for the old site only.
+                e.rec.cookie_header = None;
+            }
             e.rec.url = url.clone();
             e.rec.link_expired = false;
         });

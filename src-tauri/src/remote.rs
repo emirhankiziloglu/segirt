@@ -247,26 +247,26 @@ async fn login(
 ) -> Response {
     let ip = peer.ip();
     {
+        // Every attempt is counted before the password is checked, so many
+        // requests sent at once share the same five guesses.
         let mut shared = SHARED.lock();
-        if let Some((count, since)) = shared.failures.get(&ip).copied() {
-            if since.elapsed() >= LOCKOUT {
-                shared.failures.remove(&ip);
-            } else if count >= MAX_FAILURES {
-                let wait = (LOCKOUT - since.elapsed()).as_secs() / 60 + 1;
-                return (
-                    StatusCode::TOO_MANY_REQUESTS,
-                    Json(json!({ "error": format!("too many wrong passwords; try again in {wait} min") })),
-                )
-                    .into_response();
-            }
+        let entry = shared.failures.entry(ip).or_insert((0, Instant::now()));
+        if entry.1.elapsed() >= LOCKOUT {
+            *entry = (0, Instant::now());
         }
+        if entry.0 >= MAX_FAILURES {
+            let wait = (LOCKOUT.saturating_sub(entry.1.elapsed())).as_secs() / 60 + 1;
+            return (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({ "error": format!("too many wrong passwords; try again in {wait} min") })),
+            )
+                .into_response();
+        }
+        entry.0 += 1;
     }
     let password = mgr.settings().remote_password.clone();
     if password.chars().count() < 8 || !same(&body.password, &password) {
         tokio::time::sleep(Duration::from_millis(600)).await;
-        let mut shared = SHARED.lock();
-        let entry = shared.failures.entry(ip).or_insert((0, Instant::now()));
-        entry.0 += 1;
         tracing::warn!("remote control: wrong password from {ip}");
         return (
             StatusCode::UNAUTHORIZED,
@@ -281,8 +281,20 @@ async fn login(
     );
     let mut shared = SHARED.lock();
     shared.failures.remove(&ip);
-    if shared.sessions.len() > 64 {
-        shared.sessions.clear();
+    if shared.sessions.len() >= 64 {
+        // Make room by dropping idle sessions, then the oldest one, instead
+        // of logging every device out.
+        shared.sessions.retain(|_, seen| seen.elapsed() < SESSION_IDLE);
+        if shared.sessions.len() >= 64 {
+            if let Some(oldest) = shared
+                .sessions
+                .iter()
+                .min_by_key(|(_, seen)| **seen)
+                .map(|(t, _)| t.clone())
+            {
+                shared.sessions.remove(&oldest);
+            }
+        }
     }
     shared.sessions.insert(token.clone(), Instant::now());
     tracing::info!("remote control: {ip} logged in");

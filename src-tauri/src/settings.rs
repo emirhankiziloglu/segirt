@@ -549,43 +549,61 @@ impl Settings {
     }
 
     pub fn load(path: &Path) -> Self {
-        let mut s = crate::util::read_json_or_keep::<Settings>(path).unwrap_or_default();
-        for l in &mut s.site_logins {
-            if l.password.starts_with(crate::secret::PREFIX) {
-                l.password = crate::secret::unprotect(&l.password).unwrap_or_default();
-            }
-        }
-        for secret in [&mut s.proxy_password, &mut s.remote_password] {
+        let mut s = crate::util::read_json_recover::<Settings>(path).unwrap_or_default();
+        // A secret sealed for another Windows user or PC (a moved portable
+        // folder, a reset profile) cannot be opened here. It stays sealed, and
+        // is written back as it was, so moving the folder back restores it
+        // instead of the next save erasing it.
+        let mut sealed_left = 0;
+        let mut open = |secret: &mut String| {
             if secret.starts_with(crate::secret::PREFIX) {
-                *secret = crate::secret::unprotect(secret).unwrap_or_default();
+                match crate::secret::unprotect(secret) {
+                    Some(plain) => *secret = plain,
+                    None => sealed_left += 1,
+                }
             }
+        };
+        for l in &mut s.site_logins {
+            open(&mut l.password);
         }
+        open(&mut s.proxy_password);
+        open(&mut s.remote_password);
         if s.virustotal_key.is_empty() && !s.virustotal_key_protected.is_empty() {
-            s.virustotal_key =
-                crate::secret::unprotect(&s.virustotal_key_protected).unwrap_or_default();
+            match crate::secret::unprotect(&s.virustotal_key_protected) {
+                Some(key) => {
+                    s.virustotal_key = key;
+                    s.virustotal_key_protected.clear();
+                }
+                None => sealed_left += 1,
+            }
+        } else {
+            s.virustotal_key_protected.clear();
         }
-        s.virustotal_key_protected.clear();
+        if sealed_left > 0 {
+            tracing::warn!(
+                "{sealed_left} saved password(s) or key(s) were sealed by another Windows user or PC and cannot be read here; they are kept unchanged"
+            );
+        }
         s.normalized()
     }
 
     fn for_disk(&self) -> Self {
         let mut s = self.clone();
-        for l in &mut s.site_logins {
-            if !l.password.is_empty() {
-                if let Some(sealed) = crate::secret::protect(&l.password) {
-                    l.password = sealed;
-                }
-            }
-        }
-        for secret in [&mut s.proxy_password, &mut s.remote_password] {
-            if !secret.is_empty() {
+        let seal = |secret: &mut String| {
+            // Already sealed: one this PC could not open; keep it as it is.
+            if !secret.is_empty() && !secret.starts_with(crate::secret::PREFIX) {
                 if let Some(sealed) = crate::secret::protect(secret) {
                     *secret = sealed;
                 }
             }
+        };
+        for l in &mut s.site_logins {
+            seal(&mut l.password);
         }
-        s.virustotal_key_protected.clear();
+        seal(&mut s.proxy_password);
+        seal(&mut s.remote_password);
         if !s.virustotal_key.is_empty() {
+            s.virustotal_key_protected.clear();
             if let Some(sealed) = crate::secret::protect(&s.virustotal_key) {
                 s.virustotal_key_protected = sealed;
                 s.virustotal_key.clear();
@@ -598,10 +616,9 @@ impl Settings {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(&self.for_disk())?)?;
-        crate::secret::restrict_file(&tmp);
-        std::fs::rename(tmp, path)?;
+        crate::util::write_durable(path, &serde_json::to_vec_pretty(&self.for_disk())?)?;
+        crate::secret::restrict_file(path);
+        crate::secret::restrict_file(&crate::util::backup_path(path));
         Ok(())
     }
 
@@ -1372,6 +1389,14 @@ pub fn parse_hhmm(s: &str) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_secret_this_pc_cannot_open_is_written_back_unchanged() {
+        let sealed = format!("{}not-for-this-pc", crate::secret::PREFIX);
+        let mut s = super::Settings::default();
+        s.proxy_password = sealed.clone();
+        assert_eq!(s.for_disk().proxy_password, sealed);
+    }
+
     use super::*;
 
     #[test]

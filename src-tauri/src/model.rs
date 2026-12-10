@@ -232,6 +232,10 @@ pub struct Live {
     pub extract_eta: Option<u64>,
     pub extract_index: u32,
     pub extract_count: u32,
+    /// The server once failed to confirm that a half-downloaded file is
+    /// unchanged; the part was kept. A second doubt in a row starts over.
+    #[serde(skip)]
+    pub resume_doubted: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -430,6 +434,9 @@ pub struct PageBatch {
     pub items: Vec<BatchItem>,
     pub user_agent: Option<String>,
     pub cookies: Vec<BrowserCookie>,
+    /// Archive passwords the sending page gave along (Click'n'Load). They are
+    /// saved to Settings only when the user adds the batch.
+    pub passwords: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]

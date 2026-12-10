@@ -21,7 +21,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import type { BatchItem, PageBatch } from '../../types';
 import { api, errorText } from '../../lib/api';
 import { t } from '../../lib/i18n';
-import { toast, useApp } from '../../lib/store';
+import { patchSettings, toast, useApp } from '../../lib/store';
 import { Field } from '../common';
 import { Flex } from '../Flex';
 import { QUALITIES } from './qualities';
@@ -153,6 +153,7 @@ export function BatchDialog({ batch, onClose }: { batch: PageBatch; onClose: () 
           referrer: item.referrer ?? batch.pageUrl,
           userAgent: batch.userAgent ?? null,
           cookies: batch.cookies ?? [],
+          extractPassword: batch.passwords?.[0] ?? null,
           startPaused: paused
         });
       } catch (e) {
@@ -163,6 +164,13 @@ export function BatchDialog({ batch, onClose }: { batch: PageBatch; onClose: () 
     }
     setBusy(false);
     const added = chosen.length - failed;
+    const sent = (batch.passwords ?? []).map((p) => p.trim()).filter(Boolean);
+    if (added > 0 && sent.length) {
+      // Passwords the page sent along are kept only once the user adds its links.
+      const saved = settings?.extractPasswords ?? [];
+      const merged = [...saved, ...sent.filter((p) => !saved.includes(p))];
+      if (merged.length !== saved.length) void patchSettings({ extractPasswords: merged });
+    }
     toast(failed ? 'warning' : 'success', failed ? t('{added} added, {failed} failed', { added, failed }) : t('{count} downloads added', { count: added }));
     onClose();
   }

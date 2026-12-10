@@ -415,9 +415,54 @@ pub fn keep_secrets(imported: &mut Settings, current: &Settings) {
     }
 }
 
+/// Settings a backup file must not change: they run programs or open Segirt
+/// to the network or to other programs. A backup from someone else could
+/// otherwise run a command after the next download, or turn on LAN remote
+/// control with a password they know. The user changes these by hand.
+pub fn keep_exposure(imported: &mut Settings, current: &Settings) {
+    imported.on_complete_command = current.on_complete_command.clone();
+    imported.ask_before_starting_programs = current.ask_before_starting_programs;
+    imported.remote_enabled = current.remote_enabled;
+    imported.remote_lan = current.remote_lan;
+    imported.remote_port = current.remote_port;
+    imported.remote_password = current.remote_password.clone();
+    imported.remote_allow_add = current.remote_allow_add;
+    imported.remote_allow_delete = current.remote_allow_delete;
+    imported.bridge_enabled = current.bridge_enabled;
+    imported.bridge_port = current.bridge_port;
+    imported.bridge_require_pairing = current.bridge_require_pairing;
+    imported.trusted_extensions = current.trusted_extensions.clone();
+    imported.click_n_load = current.click_n_load;
+    imported.click_n_load_known_only = current.click_n_load_known_only;
+    imported.block_private_links = current.block_private_links;
+    imported.block_insecure_programs = current.block_insecure_programs;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_backup_cannot_open_segirt_up() {
+        let current = Settings::default();
+        let mut imported = Settings::default();
+        imported.on_complete_command = "calc.exe".into();
+        imported.remote_enabled = true;
+        imported.remote_lan = true;
+        imported.remote_password = "attacker1".into();
+        imported.trusted_extensions = vec!["chrome-extension://evil".into()];
+        imported.bridge_require_pairing = !current.bridge_require_pairing;
+        imported.speed_limit = 123;
+        keep_exposure(&mut imported, &current);
+        assert_eq!(imported.on_complete_command, current.on_complete_command);
+        assert_eq!(imported.remote_enabled, current.remote_enabled);
+        assert_eq!(imported.remote_lan, current.remote_lan);
+        assert_eq!(imported.remote_password, current.remote_password);
+        assert_eq!(imported.trusted_extensions, current.trusted_extensions);
+        assert_eq!(imported.bridge_require_pairing, current.bridge_require_pairing);
+        // Everything else still comes from the backup.
+        assert_eq!(imported.speed_limit, 123);
+    }
 
     fn rule(field: &str, pattern: &str, action: &str, target: &str) -> FileRule {
         FileRule {

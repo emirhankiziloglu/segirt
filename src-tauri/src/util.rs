@@ -31,8 +31,7 @@ pub fn sanitize_filename(name: &str) -> String {
         .collect();
     let replaced = collapse_spaces(&replaced);
     let trimmed = replaced.trim().trim_end_matches(['.', ' ']).to_string();
-    let stem = trimmed.split('.').next().unwrap_or("").to_ascii_uppercase();
-    let mut out = if RESERVED_WINDOWS_NAMES.contains(&stem.as_str()) {
+    let mut out = if is_reserved_name(&trimmed) {
         format!("_{trimmed}")
     } else {
         trimmed
@@ -52,7 +51,32 @@ pub fn sanitize_filename(name: &str) -> String {
     }
 }
 
-fn is_spoofing_char(c: char) -> bool {
+/// `CON`, `nul.txt`, `COM1.tar.gz`…: names Windows maps to devices.
+pub fn is_reserved_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    RESERVED_WINDOWS_NAMES.contains(&stem.as_str())
+}
+
+/// Whether `path` is a symlink, junction or other reparse point, without following it.
+pub fn is_link(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+pub(crate) fn is_spoofing_char(c: char) -> bool {
     matches!(
         c,
         '\u{200B}'..='\u{200F}'
@@ -90,6 +114,106 @@ pub fn extension(name: &str) -> String {
         .1
         .trim_start_matches('.')
         .to_ascii_lowercase()
+}
+
+/// Joins a relative path that came from outside (a torrent's file list, a
+/// server) onto `base`, refusing anything that could leave `base`: absolute
+/// paths, drive prefixes, `..`, or an empty result.
+pub fn child_path(base: &Path, rel: &str) -> Option<PathBuf> {
+    let mut out = base.to_path_buf();
+    let mut any = false;
+    for part in rel.split(['/', '\\']) {
+        match part {
+            "" | "." => continue,
+            ".." => return None,
+            p if p.contains(':') => return None,
+            p => {
+                out.push(p);
+                any = true;
+            }
+        }
+    }
+    any.then_some(out)
+}
+
+/// The files a torrent record owns on disk, and its own folder when the
+/// torrent has one (multi-file torrents get `dir/<name>`; single-file
+/// torrents write straight into the download folder and own no folder).
+pub fn torrent_paths(
+    dir: &str,
+    name: &str,
+    files: &[crate::model::TorrentFile],
+) -> (Vec<PathBuf>, Option<PathBuf>) {
+    let dir = PathBuf::from(dir);
+    if dir.as_os_str().is_empty() {
+        return (Vec::new(), None);
+    }
+    let paths: Vec<PathBuf> = files
+        .iter()
+        .filter_map(|f| child_path(&dir, &f.name))
+        .collect();
+    let own_folder = !files.is_empty()
+        && !files.iter().any(|f| f.name == name)
+        && dir
+            .file_name()
+            .map(|n| n.to_string_lossy() == sanitize_filename(name))
+            .unwrap_or(false);
+    (paths, own_folder.then_some(dir))
+}
+
+/// Removes `dir` and the folders under it, bottom up, but only those that
+/// are empty. Files are never touched.
+pub fn remove_empty_dirs(dir: &Path) {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let is_dir = entry
+            .file_type()
+            .map(|t| t.is_dir() && !t.is_symlink())
+            .unwrap_or(false);
+        if is_dir {
+            remove_empty_dirs(&entry.path());
+        }
+    }
+    let _ = std::fs::remove_dir(dir);
+}
+
+/// Picks the name a finished `.part` moves to and claims it on disk with an
+/// empty file made by `create_new`, so a file that appears between the check
+/// and the rename (another download, the user) is never replaced. The rename
+/// then replaces only this empty placeholder.
+pub fn claim_final(final_path: &Path) -> io::Result<PathBuf> {
+    let dir = final_path.parent().unwrap_or(Path::new("."));
+    let name = final_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (stem, ext) = split_ext(&name);
+    for i in 0..10_000 {
+        let candidate = if i == 0 {
+            final_path.to_path_buf()
+        } else {
+            let p = dir.join(format!("{stem} ({i}){ext}"));
+            if part_path(&p).exists() {
+                continue;
+            }
+            p
+        };
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(_) => return Ok(candidate),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free file name left",
+    ))
 }
 
 pub fn part_path(path: &Path) -> PathBuf {
@@ -189,30 +313,143 @@ pub fn filename_from_disposition(value: &str) -> Option<String> {
     None
 }
 
-pub fn read_json_or_keep<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
-    let bytes = std::fs::read(path).ok()?;
-    match serde_json::from_slice::<T>(&bytes) {
-        Ok(v) => Some(v),
-        Err(e) => {
-            let stamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            let mut keep = path.as_os_str().to_owned();
-            keep.push(format!(".broken-{stamp}"));
-            let kept = std::fs::copy(path, &keep).is_ok();
-            tracing::warn!(
-                "could not read {} ({e}); {}",
-                path.display(),
-                if kept {
-                    format!("a copy was kept as {}", Path::new(&keep).display())
-                } else {
-                    "no copy could be kept".to_string()
-                }
-            );
-            None
+/// `downloads.json` → `downloads.json.bak`: the version before the last save.
+pub fn backup_path(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_owned();
+    s.push(".bak");
+    PathBuf::from(s)
+}
+
+/// Saves `bytes` so that a crash or power cut leaves a whole file behind:
+/// the data goes to a temp file of its own (two saves never share one), is
+/// flushed to disk, the current file becomes `.bak`, and the temp file takes
+/// its place.
+pub fn write_durable(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(
+        ".{}-{}.tmp",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let tmp = PathBuf::from(tmp);
+    let written = (|| {
+        let mut f = File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    let bak = backup_path(path);
+    let had_old = std::fs::rename(path, &bak).is_ok();
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        if had_old {
+            let _ = std::fs::rename(&bak, path);
+        }
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Reads a file, retrying for a moment while another program (an antivirus,
+/// a backup tool) holds it. `Ok(None)` means it does not exist.
+fn read_patiently(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let mut tries = 0;
+    loop {
+        match std::fs::read(path) {
+            Ok(b) => return Ok(Some(b)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if tries >= 10 => return Err(e),
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
         }
     }
+}
+
+fn keep_broken(path: &Path, why: &str) {
+    let mut keep = path.as_os_str().to_owned();
+    keep.push(format!(".broken-{}", now_ms() / 1000));
+    let kept = std::fs::copy(path, &keep).is_ok();
+    tracing::warn!(
+        "could not read {} ({why}); {}",
+        path.display(),
+        if kept {
+            format!("a copy was kept as {}", Path::new(&keep).display())
+        } else {
+            "no copy could be kept".to_string()
+        }
+    );
+}
+
+/// Reads a JSON file. A broken one is copied aside as `.broken-<time>`, and
+/// the `.bak` that `write_durable` leaves is used when the file is missing,
+/// unreadable or broken.
+pub fn read_json_recover<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    for p in [path.to_path_buf(), backup_path(path)] {
+        match read_patiently(&p) {
+            Ok(None) => continue,
+            Err(e) => tracing::warn!("could not read {}: {e}", p.display()),
+            Ok(Some(bytes)) => match serde_json::from_slice::<T>(&bytes) {
+                Ok(v) => {
+                    if p != path {
+                        tracing::warn!("{} was missing or broken; using {}", path.display(), p.display());
+                    }
+                    return Some(v);
+                }
+                Err(e) => keep_broken(&p, &e.to_string()),
+            },
+        }
+    }
+    None
+}
+
+/// Reads a JSON list item by item: one entry that no longer parses (a newer
+/// version wrote it, a bit flipped) is dropped instead of the whole list.
+/// Falls back to the `.bak` when the file itself is missing or broken.
+pub fn read_json_list<T: serde::de::DeserializeOwned>(path: &Path) -> Option<Vec<T>> {
+    for p in [path.to_path_buf(), backup_path(path)] {
+        let bytes = match read_patiently(&p) {
+            Ok(Some(b)) => b,
+            Ok(None) => continue,
+            Err(e) => {
+                tracing::warn!("could not read {}: {e}", p.display());
+                continue;
+            }
+        };
+        let items = match serde_json::from_slice::<Vec<serde_json::Value>>(&bytes) {
+            Ok(items) => items,
+            Err(e) => {
+                keep_broken(&p, &e.to_string());
+                continue;
+            }
+        };
+        let total = items.len();
+        let list: Vec<T> = items
+            .into_iter()
+            .filter_map(|v| match serde_json::from_value::<T>(v) {
+                Ok(t) => Some(t),
+                Err(e) => {
+                    tracing::warn!("skipping an entry of {} that could not be read: {e}", p.display());
+                    None
+                }
+            })
+            .collect();
+        if list.len() < total {
+            keep_broken(&p, &format!("{} of {total} entries could not be read", total - list.len()));
+        }
+        if p != path {
+            tracing::warn!("{} was missing or broken; using {}", path.display(), p.display());
+        }
+        return Some(list);
+    }
+    None
 }
 
 fn strip_prefix_ci<'a>(s: &'a str, prefix: &str) -> Option<&'a str> {
@@ -410,32 +647,134 @@ pub fn insecure_link(url: &str) -> bool {
 mod tests {
     use super::*;
 
-    #[test]
-    fn keeps_a_copy_of_files_it_cannot_read() {
-        let dir = std::env::temp_dir().join(format!("mdm-keep-{}", std::process::id()));
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mdm-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let good = dir.join("good.json");
-        std::fs::write(&good, b"[1, 2]").unwrap();
-        assert_eq!(read_json_or_keep::<Vec<u8>>(&good), Some(vec![1, 2]));
-        let bad = dir.join("bad.json");
-        std::fs::write(&bad, b"{ not json").unwrap();
-        assert_eq!(read_json_or_keep::<Vec<u8>>(&bad), None);
-        let kept: Vec<_> = std::fs::read_dir(&dir)
+        dir
+    }
+
+    fn broken_copies(dir: &Path, prefix: &str) -> Vec<PathBuf> {
+        std::fs::read_dir(dir)
             .unwrap()
             .flatten()
-            .filter(|e| {
-                e.file_name()
-                    .to_string_lossy()
-                    .starts_with("bad.json.broken-")
-            })
-            .collect();
+            .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
+            .map(|e| e.path())
+            .collect()
+    }
+
+    #[test]
+    fn keeps_a_copy_of_files_it_cannot_read_and_uses_the_backup() {
+        let dir = scratch("keep");
+        let good = dir.join("good.json");
+        std::fs::write(&good, b"[1, 2]").unwrap();
+        assert_eq!(read_json_recover::<Vec<u8>>(&good), Some(vec![1, 2]));
+        let bad = dir.join("bad.json");
+        std::fs::write(&bad, b"{ not json").unwrap();
+        assert_eq!(read_json_recover::<Vec<u8>>(&bad), None);
+        let kept = broken_copies(&dir, "bad.json.broken-");
         assert_eq!(kept.len(), 1);
-        assert_eq!(std::fs::read(kept[0].path()).unwrap(), b"{ not json");
+        assert_eq!(std::fs::read(&kept[0]).unwrap(), b"{ not json");
+        std::fs::write(backup_path(&bad), b"[7]").unwrap();
+        assert_eq!(read_json_recover::<Vec<u8>>(&bad), Some(vec![7]));
+        assert_eq!(read_json_recover::<Vec<u8>>(&dir.join("missing.json")), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_bad_entry_does_not_lose_the_list() {
+        let dir = scratch("list");
+        let db = dir.join("downloads.json");
+        std::fs::write(&db, br#"[1, "two", 3]"#).unwrap();
+        assert_eq!(read_json_list::<u8>(&db), Some(vec![1, 3]));
+        assert_eq!(broken_copies(&dir, "downloads.json.broken-").len(), 1);
+        // A torn file falls back to the version before the last save.
+        std::fs::write(&db, b"[1, 2").unwrap();
+        std::fs::write(backup_path(&db), b"[4, 5]").unwrap();
+        assert_eq!(read_json_list::<u8>(&db), Some(vec![4, 5]));
+        // A missing file (a crash between the two renames) too.
+        std::fs::remove_file(&db).unwrap();
+        assert_eq!(read_json_list::<u8>(&db), Some(vec![4, 5]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn durable_writes_keep_the_previous_version() {
+        let dir = scratch("durable");
+        let p = dir.join("settings.json");
+        write_durable(&p, b"first").unwrap();
+        assert!(!backup_path(&p).exists());
+        write_durable(&p, b"second").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"second");
+        assert_eq!(std::fs::read(backup_path(&p)).unwrap(), b"first");
+        let leftovers = broken_copies(&dir, "settings.json.");
+        assert!(leftovers.iter().all(|l| !l.to_string_lossy().ends_with(".tmp")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn child_paths_never_leave_their_base() {
+        let base = Path::new(r"C:\Downloads\Show");
         assert_eq!(
-            read_json_or_keep::<Vec<u8>>(&dir.join("missing.json")),
-            None
+            child_path(base, "Season 1/e01.mkv"),
+            Some(base.join("Season 1").join("e01.mkv"))
         );
+        assert_eq!(child_path(base, r"a\b.txt"), Some(base.join("a").join("b.txt")));
+        assert_eq!(child_path(base, "../evil"), None);
+        assert_eq!(child_path(base, r"..\..\Documents"), None);
+        assert_eq!(child_path(base, r"C:\Windows"), None);
+        assert_eq!(child_path(base, "/"), None);
+        assert_eq!(child_path(base, ""), None);
+    }
+
+    #[test]
+    fn torrent_paths_follow_the_engine_layout() {
+        use crate::model::TorrentFile;
+        let file = |name: &str| TorrentFile {
+            name: name.into(),
+            length: 1,
+            included: true,
+        };
+        // Multi-file: the record's dir is already the torrent's folder.
+        let (paths, own) = torrent_paths(
+            r"C:\Downloads\Show",
+            "Show",
+            &[file("Season 1/e01.mkv"), file("info.nfo")],
+        );
+        assert_eq!(
+            paths,
+            vec![
+                PathBuf::from(r"C:\Downloads\Show\Season 1\e01.mkv"),
+                PathBuf::from(r"C:\Downloads\Show\info.nfo"),
+            ]
+        );
+        assert_eq!(own, Some(PathBuf::from(r"C:\Downloads\Show")));
+        // Single file: written straight into the download folder, which it does not own.
+        let (paths, own) = torrent_paths(r"C:\Downloads", "ubuntu.iso", &[file("ubuntu.iso")]);
+        assert_eq!(paths, vec![PathBuf::from(r"C:\Downloads\ubuntu.iso")]);
+        assert_eq!(own, None);
+        // A hostile name or file list cannot point elsewhere.
+        let (paths, own) = torrent_paths(r"C:\Downloads", r"..\..\Users", &[file(r"..\x")]);
+        assert!(paths.is_empty());
+        assert_eq!(own, None);
+        // No metadata yet: nothing to delete, even when the page title names a folder.
+        let (paths, own) = torrent_paths(r"C:\Downloads", "Photos", &[]);
+        assert!(paths.is_empty());
+        assert_eq!(own, None);
+    }
+
+    #[test]
+    fn claiming_a_final_name_never_replaces_a_file() {
+        let dir = scratch("claim");
+        let target = dir.join("setup.exe");
+        assert_eq!(claim_final(&target).unwrap(), target);
+        std::fs::write(&target, b"theirs").unwrap();
+        let second = claim_final(&target).unwrap();
+        assert_eq!(second, dir.join("setup (1).exe"));
+        assert_eq!(std::fs::read(&target).unwrap(), b"theirs");
+        // A name another download is still writing (its `.part`) is skipped.
+        std::fs::write(part_path(&dir.join("setup (2).exe")), b"").unwrap();
+        assert_eq!(claim_final(&target).unwrap(), dir.join("setup (3).exe"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

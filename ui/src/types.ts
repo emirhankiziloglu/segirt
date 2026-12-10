@@ -850,6 +850,8 @@ export interface PageBatch {
   items: BatchItem[];
   userAgent?: string | null;
   cookies?: BrowserCookie[];
+  /** Archive passwords the page sent along (Click'n'Load); saved only when the batch is added. */
+  passwords?: string[];
 }
 
 export interface RssFeed {

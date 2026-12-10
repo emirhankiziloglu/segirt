@@ -2462,9 +2462,24 @@ async fn join_streams(
     cancel: CancellationToken,
     mut on_event: impl FnMut(MediaEvent),
 ) -> Result<bool> {
+    // FFmpeg fetches these itself. It speaks only to an HTTP proxy and cannot
+    // pick a network adapter, so with Tor, a SOCKS proxy or a bound adapter it
+    // would connect directly and show the real IP address.
+    let proxy = PROXY.read().clone();
+    let http_proxy = match proxy.as_deref() {
+        None => None,
+        Some(p) if p.to_ascii_lowercase().starts_with("http://") => Some(p.to_string()),
+        Some(_) => bail!("this video comes as separate picture and sound streams, which FFmpeg cannot fetch through Tor or a SOCKS proxy without revealing your IP address. Turn the proxy off for this download, or choose a quality that comes as one file"),
+    };
+    if SOURCE_ADDRESS.read().is_some() {
+        bail!("this video comes as separate picture and sound streams, which FFmpeg cannot fetch through the network adapter chosen in Settings. Choose a quality that comes as one file");
+    }
     let mut cmd = Command::new(ffmpeg_dir.join(exe("ffmpeg")));
     cmd.args(["-hide_banner", "-nostdin", "-loglevel", "error", "-y"]);
     for url in [video, audio] {
+        if let Some(p) = &http_proxy {
+            cmd.arg("-http_proxy").arg(p);
+        }
         if let Some(agent) = user_agent.filter(|a| !a.trim().is_empty()) {
             cmd.arg("-user_agent").arg(agent);
         }
@@ -2807,8 +2822,18 @@ async fn kill_tree(child: &mut tokio::process::Child, pid: Option<u32>) {
 }
 
 pub fn write_cookie_file(path: &Path, cookies: &[crate::model::BrowserCookie]) -> Result<()> {
+    // A tab or line break inside a value would start a new field or a new
+    // cookie line (one for another site).
+    let field = |s: &str| s.replace(['\t', '\r', '\n'], " ");
     let mut out = String::from("# Netscape HTTP Cookie File\n");
     for c in cookies {
+        let c = crate::model::BrowserCookie {
+            domain: field(&c.domain),
+            path: field(&c.path),
+            name: field(&c.name),
+            value: field(&c.value),
+            ..c.clone()
+        };
         let include_sub = c.domain.starts_with('.');
         let domain = if c.http_only {
             format!("#HttpOnly_{}", c.domain)

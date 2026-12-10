@@ -122,6 +122,24 @@ async fn remove_scratch(files: &[PathBuf]) {
     }
 }
 
+/// An HTTP record that still looks unfinished, but whose `.part` is gone and
+/// whose final file is already there at full size.
+fn finished_before_quit(rec: &DownloadRecord) -> bool {
+    if rec.kind != Kind::Http
+        || !matches!(rec.status, Status::Active | Status::Queued | Status::Paused)
+        || rec.name.trim().is_empty()
+    {
+        return false;
+    }
+    let Some(total) = rec.total.filter(|t| *t > 0) else {
+        return false;
+    };
+    let path = PathBuf::from(&rec.dir).join(&rec.name);
+    rec.downloaded >= total
+        && !util::part_path(&path).exists()
+        && std::fs::metadata(&path).map(|m| m.is_file() && m.len() == total).unwrap_or(false)
+}
+
 struct Entry {
     rec: DownloadRecord,
     live: Live,
@@ -221,7 +239,7 @@ pub struct Manager {
     settings: RwLock<Arc<Settings>>,
     entries: Mutex<Vec<Entry>>,
     http: RwLock<reqwest::Client>,
-    pub api_client: reqwest::Client,
+    api_client: RwLock<reqwest::Client>,
     pub global_limit: Arc<Limiter>,
     pub tools: Tools,
     torrent: tokio::sync::Mutex<Option<Arc<TorrentEngine>>>,
@@ -293,11 +311,9 @@ impl SentViews {
 }
 
 fn write_records(db: &Path, records: &[DownloadRecord]) {
-    let tmp = db.with_extension("json.tmp");
     let res = serde_json::to_vec(records)
         .map_err(anyhow::Error::from)
-        .and_then(|b| std::fs::write(&tmp, b).map_err(Into::into))
-        .and_then(|_| std::fs::rename(&tmp, db).map_err(Into::into));
+        .and_then(|b| util::write_durable(db, &b).map_err(Into::into));
     if let Err(e) = res {
         tracing::error!("could not save downloads: {e:#}");
     }
@@ -319,10 +335,26 @@ fn view_hash(v: &DownloadView) -> u64 {
     h.finish()
 }
 
+/// Settings → Security → block links to the local network. Also applies to
+/// redirects, so a public link cannot bounce a request to the router or NAS.
+pub(crate) static BLOCK_PRIVATE: AtomicBool = AtomicBool::new(false);
+
 fn redirect_policy(block_insecure: bool) -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(move |attempt| {
         if attempt.previous().len() >= 15 {
             return attempt.error("too many redirects");
+        }
+        if BLOCK_PRIVATE.load(Ordering::Relaxed)
+            && util::private_network_link(attempt.url().as_str())
+            && attempt
+                .previous()
+                .first()
+                .is_some_and(|first| !util::private_network_link(first.as_str()))
+        {
+            let host = attempt.url().host_str().unwrap_or("?").to_string();
+            return attempt.error(format!(
+                "refused a redirect into the local network ({host}); Settings → Security blocks links to the local network"
+            ));
         }
         let downgrade = attempt.url().scheme() == "http"
             && attempt
@@ -358,10 +390,10 @@ fn fill_download_dir(app: &AppHandle, s: &mut Settings) {
     }
 }
 
-pub(crate) fn build_engine_client(s: &Settings) -> reqwest::Client {
-    let accept_invalid = s.tls_accept_invalid_certs;
-    let block_insecure = s.block_insecure_redirects;
-    let mut builder = reqwest::Client::builder();
+/// Tor or the proxy, the DNS servers and the network adapter from Settings.
+/// Every client that talks to the internet uses this, so nothing goes around
+/// Tor or a VPN binding.
+fn route(mut builder: reqwest::ClientBuilder, s: &Settings) -> reqwest::ClientBuilder {
     if s.tor_enabled {
         match reqwest::Proxy::all(s.tor_proxy.trim()) {
             Ok(p) => builder = builder.proxy(p),
@@ -394,6 +426,12 @@ pub(crate) fn build_engine_client(s: &Settings) -> reqwest::Client {
         builder = builder.local_address(ip);
     }
     builder
+}
+
+pub(crate) fn build_engine_client(s: &Settings) -> reqwest::Client {
+    let accept_invalid = s.tls_accept_invalid_certs;
+    let block_insecure = s.block_insecure_redirects;
+    route(reqwest::Client::builder(), s)
         .http1_only()
         .user_agent(crate::settings::DEFAULT_USER_AGENT)
         .tcp_nodelay(true)
@@ -409,8 +447,8 @@ pub(crate) fn build_engine_client(s: &Settings) -> reqwest::Client {
         .expect("http client")
 }
 
-fn build_api_client() -> reqwest::Client {
-    reqwest::Client::builder()
+fn build_api_client(s: &Settings) -> reqwest::Client {
+    route(reqwest::Client::builder(), s)
         .user_agent(concat!(
             "Segirt/",
             env!("CARGO_PKG_VERSION")
@@ -540,10 +578,18 @@ impl Manager {
         }
 
         let mut entries: Vec<Entry> =
-            crate::util::read_json_or_keep::<Vec<DownloadRecord>>(&paths.db)
+            crate::util::read_json_list::<DownloadRecord>(&paths.db)
                 .unwrap_or_default()
                 .into_iter()
                 .map(|mut rec| {
+                    if finished_before_quit(&rec) {
+                        // Segirt stopped after the `.part` became the final file
+                        // (typically while hashing it). Downloading it again would
+                        // only make a `name (1)` copy.
+                        rec.status = Status::Completed;
+                        rec.error = None;
+                        rec.completed_at.get_or_insert_with(now_ms);
+                    }
                     if rec.status == Status::Active && rec.kind != Kind::Torrent {
                         rec.status = if settings.resume_on_startup {
                             Status::Queued
@@ -566,7 +612,7 @@ impl Manager {
                 .collect();
         entries.sort_by_key(|e| std::cmp::Reverse(e.rec.created_at));
 
-        let api_client = build_api_client();
+        let api_client = build_api_client(&settings);
         let tools = Tools::new(paths.tools.clone(), api_client.clone());
         let history = crate::extras::History::open(&paths.data);
         let host_limits = crate::hostlimits::HostLimits::load(paths.data.join("host-limits.json"));
@@ -579,9 +625,10 @@ impl Manager {
             global_limit: Arc::new(Limiter::new(settings.speed_limit * 1024)),
             http: {
                 engine::REPLACE_SLOW.store(settings.replace_slow_connections, Ordering::Relaxed);
+                BLOCK_PRIVATE.store(settings.block_private_links, Ordering::Relaxed);
                 RwLock::new(build_engine_client(&settings))
             },
-            api_client,
+            api_client: RwLock::new(api_client),
             tools,
             paths,
             settings: RwLock::new(Arc::new(settings)),
@@ -615,6 +662,12 @@ impl Manager {
         self.settings.read().clone()
     }
 
+    /// The client for Segirt's own requests (VirusTotal, feeds, hash lookups…),
+    /// routed like downloads.
+    pub fn api(&self) -> reqwest::Client {
+        self.api_client.read().clone()
+    }
+
     pub fn settings_copy(&self) -> Settings {
         Settings::clone(&self.settings.read())
     }
@@ -634,8 +687,10 @@ impl Manager {
         }
         if old.network_differs(&new) {
             *self.http.write() = build_engine_client(&new);
+            *self.api_client.write() = build_api_client(&new);
         }
         engine::REPLACE_SLOW.store(new.replace_slow_connections, Ordering::Relaxed);
+        BLOCK_PRIVATE.store(new.block_private_links, Ordering::Relaxed);
         crate::media::set_proxy(new.media_proxy());
         crate::media::set_source_address(new.bind_ip());
         crate::net::set_bind(new.bind_ip());
@@ -985,8 +1040,15 @@ impl Manager {
     }
 
     pub fn push_pending(&self, p: Pending) {
+        // Requests waiting for the user. Anything a web page or a local
+        // program can trigger lands here, so it must not grow without end.
+        const MAX_PENDING: usize = 25;
         {
             let mut pending = self.pending.lock();
+            if pending.len() >= MAX_PENDING {
+                tracing::warn!("too many requests are waiting for an answer; one was dropped");
+                return;
+            }
             if let Pending::Pair { origin } = &p {
                 if pending
                     .iter()
@@ -1256,7 +1318,7 @@ impl Manager {
         }
         if sha && info.kind == "http" && self.settings.read().auto_detect_sha256 {
             if let Some((hash, source)) =
-                find_sha256(&self.api_client, &url, info.filename.as_deref()).await
+                find_sha256(&self.api(), &url, info.filename.as_deref()).await
             {
                 info.sha256 = Some(hash);
                 info.sha256_source = Some(source);
@@ -1575,7 +1637,10 @@ impl Manager {
             .ok_or_else(|| anyhow!("the backup could not be saved"))
     }
 
-    pub fn import_backup(self: &Arc<Self>, path: &std::path::Path) -> Result<(usize, Settings)> {
+    pub async fn import_backup(
+        self: &Arc<Self>,
+        path: &std::path::Path,
+    ) -> Result<(usize, Settings)> {
         let bytes = std::fs::read(path)?;
         let backup: crate::extras::Backup = serde_json::from_slice(&bytes)
             .map_err(|_| anyhow!("this is not a Segirt backup"))?;
@@ -1588,11 +1653,11 @@ impl Manager {
             None => current.clone(),
         };
         crate::extras::keep_secrets(&mut settings, &current);
+        crate::extras::keep_exposure(&mut settings, &current);
         settings.virustotal_key_protected.clear();
-        let mut settings = settings.normalized();
-        fill_download_dir(&self.app, &mut settings);
-        settings.save(&self.paths.settings)?;
-        *self.settings.write() = Arc::new(settings.clone());
+        // The normal path: services (remote control, bridge, Click'n'Load,
+        // proxy…) restart for what changed, old remote sessions included.
+        let settings = self.save_settings(settings).await?;
         let mut added = 0;
         {
             let mut entries = self.entries.lock();
@@ -1747,7 +1812,7 @@ impl Manager {
             && (url.starts_with("http://") || url.starts_with("https://"))
         {
             let bytes = torrentfetch::fetch_torrent_bytes(
-                &self.api_client,
+                &self.api(),
                 &url,
                 &req.cookies,
                 req.referrer.as_deref(),
@@ -2044,14 +2109,43 @@ impl Manager {
             rec.threads = 0;
         }
 
-        self.entries.lock().insert(
-            0,
-            Entry {
-                rec,
-                live: Live::default(),
-                run: None,
-            },
-        );
+        {
+            let mut entries = self.entries.lock();
+            if kind == Kind::Http && !rec.name.is_empty() {
+                // `unique_path` only sees the disk; a download added a moment
+                // ago has no `.part` yet. Two records with one name would
+                // share (and delete) each other's `.part`.
+                let busy = |entries: &Vec<Entry>, name: &str| {
+                    entries.iter().any(|e| {
+                        e.rec.kind == Kind::Http
+                            && e.rec.status != Status::Completed
+                            && e.rec.dir.eq_ignore_ascii_case(&rec.dir)
+                            && e.rec.name.eq_ignore_ascii_case(name)
+                    })
+                };
+                if busy(&entries, &rec.name) {
+                    let dir = PathBuf::from(&rec.dir);
+                    let (stem, ext) = util::split_ext(&rec.name);
+                    if let Some(name) = (1..10_000)
+                        .map(|i| format!("{stem} ({i}){ext}"))
+                        .find(|n| {
+                            let p = dir.join(n);
+                            !busy(&entries, n) && !p.exists() && !util::part_path(&p).exists()
+                        })
+                    {
+                        rec.name = name;
+                    }
+                }
+            }
+            entries.insert(
+                0,
+                Entry {
+                    rec,
+                    live: Live::default(),
+                    run: None,
+                },
+            );
+        }
         self.mark_dirty();
         if kind == Kind::Torrent {
             let this = self.clone();
@@ -2254,9 +2348,16 @@ impl Manager {
     fn start(self: &Arc<Self>, id: &str) {
         let cancel = CancellationToken::new();
         let Some((kind, limit)) = self.with_entry(id, |e| {
+            // Two `schedule` calls can pick the same queued id before either
+            // starts it; a second run would write into the same `.part`.
+            if e.run.is_some() || e.rec.status != Status::Queued {
+                return None;
+            }
             e.rec.status = Status::Active;
             e.rec.error = None;
+            let doubted = e.live.resume_doubted;
             e.live = Live::default();
+            e.live.resume_doubted = doubted;
             let site_kb = if e.rec.speed_limit == 0 {
                 self.settings
                     .read()
@@ -2280,8 +2381,9 @@ impl Manager {
                 progress_total: None,
                 peak: 0,
             });
-            (e.rec.kind, limiter)
-        }) else {
+            Some((e.rec.kind, limiter))
+        })
+        .flatten() else {
             return;
         };
         let this = self.clone();
@@ -2515,6 +2617,12 @@ impl Manager {
                         }
                         e.rec.segments.clear();
                         e.live.phase = None;
+                        // Browser session cookies are only needed while the
+                        // file downloads; do not keep them on disk after.
+                        e.rec.cookie_header = None;
+                        if let Some(c) = e.rec.media.as_mut().and_then(|m| m.cookies_file.take()) {
+                            let _ = std::fs::remove_file(c);
+                        }
                         notify = Some(("done", e.rec.name.clone()));
                     }
                 }
@@ -2648,6 +2756,27 @@ impl Manager {
         let part = util::part_path(&final_path);
         let part_len = tokio::fs::metadata(&part).await.map(|m| m.len()).ok();
         let same_file = engine::can_resume(rec.validator.as_deref(), rec.total, part_len, &probe);
+        // The size is unchanged but the server would not confirm the rest
+        // (validator gone or different, or no range support this time). That
+        // is often a passing CDN or WAF answer, so the first time the part is
+        // kept and the download stops; only a second doubt in a row discards it.
+        let doubtful = !same_file
+            && rec.downloaded > 0
+            && part_len.is_some()
+            && rec.total.is_some()
+            && probe.total == rec.total;
+        if doubtful {
+            let first = self
+                .with_entry(id, |e| !std::mem::replace(&mut e.live.resume_doubted, true))
+                .unwrap_or(false);
+            if first {
+                bail!(
+                    "the server did not confirm the file is unchanged, so the {} already downloaded were kept. Resume to try again; if the server still cannot confirm it, the download starts over",
+                    crate::unpack::size_text(rec.downloaded)
+                );
+            }
+        }
+        self.with_entry(id, |e| e.live.resume_doubted = false);
         let segments = if same_file {
             rec.segments.clone()
         } else {
@@ -2738,19 +2867,18 @@ impl Manager {
             return Ok(false);
         }
 
-        let target = if final_path.exists() {
-            util::unique_path(final_path.parent().unwrap_or(Path::new(".")), &rec.name)
-        } else {
-            final_path
-        };
         if !part.exists() {
             bail!(
                 "the file was removed right after it was downloaded, most likely by your antivirus"
             );
         }
-        tokio::fs::rename(&part, &target)
-            .await
-            .with_context(|| format!("could not move the file into {}", target.display()))?;
+        let target = util::claim_final(&final_path)
+            .with_context(|| format!("could not create the file {}", final_path.display()))?;
+        if let Err(e) = tokio::fs::rename(&part, &target).await {
+            let _ = tokio::fs::remove_file(&target).await;
+            return Err(e)
+                .with_context(|| format!("could not move the file into {}", target.display()));
+        }
         if let Some(n) = target.file_name() {
             let n = n.to_string_lossy().into_owned();
             self.with_entry(id, |e| e.rec.name = n);
@@ -2826,7 +2954,7 @@ impl Manager {
         if rec.kind != Kind::Http || std::fs::metadata(path).map(|m| m.len()).unwrap_or(0) < SIDECAR_MIN {
             return None;
         }
-        let (hash, source) = find_sha256(&self.api_client, &rec.url, Some(&rec.name)).await?;
+        let (hash, source) = find_sha256(&self.api(), &rec.url, Some(&rec.name)).await?;
         tracing::info!("{}: found its SHA-256 at {source}", rec.name);
         self.with_entry(id, |e| e.rec.sha256_expected = Some(hash.clone()));
         Some(hash)
@@ -3483,7 +3611,7 @@ impl Manager {
         if let Some(e) = guard.as_ref() {
             return Ok(e.clone());
         }
-        let engine = TorrentEngine::start(self.engine_config(), self.api_client.clone())
+        let engine = TorrentEngine::start(self.engine_config(), self.api())
             .await
             .map_err(|e| {
                 *self.torrent_error.lock() = Some(format!("{e:#}"));
@@ -3581,7 +3709,7 @@ impl Manager {
             adopted.push(DownloadRecord {
                 id: uuid::Uuid::new_v4().to_string(),
                 kind: Kind::Torrent,
-                name: t.name.clone(),
+                name: util::sanitize_filename(&t.name),
                 dir: t.output_folder.to_string_lossy().into_owned(),
                 category: util::category_for(&t.name),
                 status: if t.paused { Status::Paused } else { Status::Active },
@@ -3650,7 +3778,7 @@ impl Manager {
             None => opts.torrent_file.clone(),
         };
         self.with_entry(id, |e| {
-            e.rec.name = added.name.clone();
+            e.rec.name = util::sanitize_filename(&added.name);
             e.rec.total = Some(added.total);
             e.rec.dir = added.output_folder.to_string_lossy().into_owned();
             e.live.phase = None;
@@ -4033,12 +4161,38 @@ impl Manager {
                 }
                 let _ = std::fs::remove_file(self.paths.torrents.join(format!("{hash}.torrent")));
             }
-            if delete_files && (shred.is_some() || !engine_deleted) && !rec.name.trim().is_empty() {
-                let this = self.clone();
-                let path = PathBuf::from(&rec.dir).join(&rec.name);
-                tauri::async_runtime::spawn(async move {
-                    this.erase(vec![path], shred).await;
-                });
+            if delete_files && (shred.is_some() || !engine_deleted) {
+                // Erase exactly the files the torrent owns. Never build the
+                // target from `rec.name`: for multi-file torrents `rec.dir` is
+                // already the torrent's folder, and the name comes from the
+                // torrent itself (or a page title before metadata arrived).
+                let files = rec.torrent.as_ref().map(|t| t.files.clone()).unwrap_or_default();
+                let (targets, own_folder) = util::torrent_paths(&rec.dir, &rec.name, &files);
+                if targets.is_empty() {
+                    if rec.downloaded > 0 {
+                        self.toast(
+                            "warning",
+                            "The torrent's file list is unknown, so its files were left on disk. Delete them by hand."
+                                .to_string(),
+                        );
+                    }
+                } else {
+                    let this = self.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let present = targets.iter().any(|p| p.exists());
+                        if !present {
+                            this.toast(
+                                "warning",
+                                "None of the torrent's files were found on disk, so nothing was deleted."
+                                    .to_string(),
+                            );
+                        }
+                        this.erase(targets, shred).await;
+                        if let Some(folder) = own_folder {
+                            util::remove_empty_dirs(&folder);
+                        }
+                    });
+                }
             }
         } else {
             let handle = entry.run.and_then(|r| r.handle);
@@ -4246,7 +4400,7 @@ impl Manager {
         let s = self.settings();
         let sources = vec![s.ip_filter_source.clone(), s.ip_filter_source_v6.clone()];
         let result = ipfilter::build(
-            &self.api_client,
+            &self.api(),
             &sources,
             &s.ip_filter_manual,
             &self.paths.ip_filter,

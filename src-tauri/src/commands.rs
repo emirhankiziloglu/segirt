@@ -260,7 +260,7 @@ pub fn open_file(
     let path = mgr.file_path(&id).map_err(anyhow_err)?;
     let s = mgr.settings();
     if (s.ask_before_opening_files
-        || (crate::security::is_program(&path) && s.ask_before_starting_programs))
+        || (crate::security::risky_to_open(&path) && s.ask_before_starting_programs))
         && confirmed != Some(true)
     {
         return Err(CONFIRM_START.into());
@@ -398,6 +398,12 @@ pub async fn virustotal_open(app: tauri::AppHandle, mgr: Mgr<'_>, id: String) ->
     if !path.is_file() {
         return Err("this download is a folder; VirusTotal checks one file at a time".into());
     }
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("part"))
+    {
+        return Err("the download has not finished yet; check it with VirusTotal once it has".into());
+    }
     let sha = tauri::async_runtime::spawn_blocking(move || crate::virustotal::sha256_file(&path))
         .await
         .map_err(err)?
@@ -425,6 +431,12 @@ pub async fn virustotal_check(
     if !path.is_file() {
         return Err("this download is a folder; VirusTotal checks one file at a time".into());
     }
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("part"))
+    {
+        return Err("the download has not finished yet; check it with VirusTotal once it has".into());
+    }
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -434,7 +446,7 @@ pub async fn virustotal_check(
         .await
         .map_err(err)?
         .map_err(anyhow_err)?;
-    let client = mgr.api_client.clone();
+    let client = mgr.api();
     let result = if upload {
         crate::virustotal::upload(&client, &key, &path, &sha, &name).await
     } else {
@@ -601,7 +613,7 @@ pub fn library_open(app: AppHandle, mgr: Mgr<'_>, id: String, confirmed: Option<
     }
     let s = mgr.settings();
     if (s.ask_before_opening_files
-        || (crate::security::is_program(&path) && s.ask_before_starting_programs))
+        || (crate::security::risky_to_open(&path) && s.ask_before_starting_programs))
         && !confirmed
     {
         return Err(CONFIRM_START.into());
@@ -649,10 +661,11 @@ pub fn auto_backup_now(mgr: Mgr<'_>) -> R<crate::extras::BackupFile> {
 }
 
 #[tauri::command]
-pub fn backup_import(mgr: Mgr<'_>, path: String) -> R<(usize, Settings)> {
+pub async fn backup_import(mgr: Mgr<'_>, path: String) -> R<(usize, Settings)> {
     mgr.inner()
         .clone()
         .import_backup(std::path::Path::new(&path))
+        .await
         .map_err(err)
 }
 
@@ -807,21 +820,21 @@ pub async fn site_rule_test(
 
 #[tauri::command]
 pub async fn rss_resolve(mgr: Mgr<'_>, url: String) -> R<crate::feeds::ResolvedFeed> {
-    crate::feeds::resolve(&mgr.api_client, &url)
+    crate::feeds::resolve(&mgr.api(), &url)
         .await
         .map_err(anyhow_err)
 }
 
 #[tauri::command]
 pub async fn discover_feeds(mgr: Mgr<'_>, url: String) -> R<Vec<crate::feeds::FoundFeed>> {
-    crate::feeds::discover(&mgr.api_client, &url)
+    crate::feeds::discover(&mgr.api(), &url)
         .await
         .map_err(anyhow_err)
 }
 
 #[tauri::command]
 pub async fn podcast_search(mgr: Mgr<'_>, term: String) -> R<Vec<crate::feeds::Podcast>> {
-    crate::feeds::search_podcasts(&mgr.api_client, &term)
+    crate::feeds::search_podcasts(&mgr.api(), &term)
         .await
         .map_err(anyhow_err)
 }
@@ -857,7 +870,7 @@ pub async fn start_torrent_engine(mgr: Mgr<'_>) -> R<()> {
 
 #[tauri::command]
 pub async fn public_trackers(mgr: Mgr<'_>) -> R<Vec<String>> {
-    crate::trackers::fetch_public_trackers(&mgr.api_client)
+    crate::trackers::fetch_public_trackers(&mgr.api())
         .await
         .map_err(err)
 }
@@ -1053,7 +1066,7 @@ pub fn clear_cookies(mgr: Mgr<'_>) -> R<usize> {
 #[tauri::command]
 pub async fn find_sha256(mgr: Mgr<'_>, url: String, filename: Option<String>) -> R<Option<Value>> {
     Ok(
-        crate::manager::find_sha256(&mgr.api_client, &url, filename.as_deref())
+        crate::manager::find_sha256(&mgr.api(), &url, filename.as_deref())
             .await
             .map(|(hash, source)| json!({ "hash": hash, "source": source })),
     )
@@ -1128,7 +1141,7 @@ pub async fn install_firefox_xpi(app: AppHandle, mgr: Mgr<'_>, browser: String) 
     .map_err(err)?
     .map_err(err)?;
     let dir = crate::browsers::xpi_dir(&app, &b).map_err(err)?;
-    let file = crate::browsers::download_signed_xpi(&mgr.api_client, &dir)
+    let file = crate::browsers::download_signed_xpi(&mgr.api(), &dir)
         .await
         .map_err(err)?;
     crate::browsers::open_xpi(&b, &file).map_err(err)?;

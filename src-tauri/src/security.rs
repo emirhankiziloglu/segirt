@@ -59,6 +59,21 @@ fn reg_value(key: &str, name: &str) -> Option<String> {
         .and_then(|l| l.split_whitespace().last().map(str::to_string))
 }
 
+/// Files that are not programs themselves but are a usual way to deliver one
+/// past Windows' download warnings: disk images that mount on double-click,
+/// Office files with macros, Excel add-ins, search and library shortcuts.
+pub fn risky_to_open(path: &Path) -> bool {
+    const RISKY: &[&str] = &[
+        "iso", "img", "vhd", "vhdx", "docm", "dotm", "xlsm", "xltm", "xlam", "xll", "pptm",
+        "potm", "ppam", "library-ms", "search-ms",
+    ];
+    is_program(path)
+        || path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| RISKY.contains(&e.to_ascii_lowercase().as_str()))
+}
+
 pub fn is_program(path: &Path) -> bool {
     const PROGRAMS: &[&str] = &[
         "exe",
@@ -91,6 +106,32 @@ pub fn is_program(path: &Path) -> bool {
         "pkg",
         "dmg",
         "command",
+        // Also run code or open something that does when double-clicked.
+        "url",
+        "website",
+        "scf",
+        "settingcontent-ms",
+        "application",
+        "appref-ms",
+        "gadget",
+        "msp",
+        "mst",
+        "msc",
+        "chm",
+        "hlp",
+        "inf",
+        "ins",
+        "isp",
+        "wsh",
+        "wsc",
+        "sct",
+        "psm1",
+        "psd1",
+        "ps1xml",
+        "ps2",
+        "psc1",
+        "jnlp",
+        "diagcab",
     ];
     path.extension()
         .and_then(|e| e.to_str())
@@ -228,6 +269,13 @@ mod tests {
         assert!(is_program(Path::new("/tmp/app.AppImage")));
         assert!(!is_program(Path::new("C:/x/report.pdf")));
         assert!(!is_program(Path::new("C:/x/folder")));
+        assert!(is_program(Path::new("C:/x/help.chm")));
+        assert!(is_program(Path::new("C:/x/shortcut.URL")));
+        assert!(!is_program(Path::new("C:/x/ubuntu.iso")));
+        assert!(risky_to_open(Path::new("C:/x/ubuntu.iso")));
+        assert!(risky_to_open(Path::new("C:/x/invoice.docm")));
+        assert!(risky_to_open(Path::new("C:/x/setup.exe")));
+        assert!(!risky_to_open(Path::new("C:/x/report.pdf")));
     }
 
     #[test]

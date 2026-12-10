@@ -215,6 +215,10 @@ pub struct Progress {
     refusals: AtomicU32,
     /// Connections whose response is open and streaming right now.
     streaming: AtomicU32,
+    /// Segment offsets known to be on disk (taken before the last `sync_data`).
+    /// While a download runs, these are what gets saved, so a power cut never
+    /// leaves saved offsets ahead of the data. `None` = the live offsets are safe.
+    durable: Mutex<Option<Vec<SegmentState>>>,
 }
 
 impl Progress {
@@ -244,6 +248,7 @@ impl Progress {
             wanted: AtomicU32::new(0),
             refusals: AtomicU32::new(0),
             streaming: AtomicU32::new(0),
+            durable: Mutex::new(None),
         })
     }
 
@@ -314,7 +319,20 @@ impl Progress {
         segs.iter().map(|s| s.pos - s.start).sum()
     }
 
+    /// The offsets to save: the last ones flushed to disk while the download
+    /// runs, the live ones once it has stopped and synced.
     pub fn segments(&self) -> Vec<SegmentState> {
+        if let Some(d) = self.durable.lock().clone() {
+            return d;
+        }
+        self.live_segments()
+    }
+
+    fn set_durable(&self, segs: Option<Vec<SegmentState>>) {
+        *self.durable.lock() = segs;
+    }
+
+    fn live_segments(&self) -> Vec<SegmentState> {
         let mut segs: Vec<SegmentState> = self
             .segs
             .lock()
@@ -1046,6 +1064,8 @@ async fn run_segmented(job: Arc<Job>, total: u64) -> Result<bool> {
     .with_context(|| format!("could not open {}", job.part.display()))?;
     let file = Arc::new(file);
     job.progress.init_segments(total);
+    job.progress.set_durable(Some(job.progress.live_segments()));
+    let mut ticks = 0u32;
 
     let workers_cancel = job.cancel.child_token();
     let mut set: JoinSet<Result<()>> = JoinSet::new();
@@ -1092,7 +1112,9 @@ async fn run_segmented(job: Arc<Job>, total: u64) -> Result<bool> {
             _ = job.cancel.cancelled() => {
                 while set.join_next().await.is_some() {}
                 let f = file.clone();
-                let _ = tokio::task::spawn_blocking(move || f.sync_data()).await;
+                if let Ok(Ok(())) = tokio::task::spawn_blocking(move || f.sync_data()).await {
+                    job.progress.set_durable(None);
+                }
                 return Ok(false);
             }
             Some(res) = set.join_next() => {
@@ -1121,13 +1143,24 @@ async fn run_segmented(job: Arc<Job>, total: u64) -> Result<bool> {
                     }
                 }
             }
-            _ = tick.tick() => {}
+            _ = tick.tick() => {
+                ticks += 1;
+                if ticks % SYNC_EVERY_TICKS == 0 {
+                    // Offsets first, then flush: everything up to them is on disk afterwards.
+                    let snap = job.progress.live_segments();
+                    let f = file.clone();
+                    if let Ok(Ok(())) = tokio::task::spawn_blocking(move || f.sync_data()).await {
+                        job.progress.set_durable(Some(snap));
+                    }
+                }
+            }
         }
     }
 
     workers_cancel.cancel();
     let f = file.clone();
     tokio::task::spawn_blocking(move || f.sync_all()).await??;
+    job.progress.set_durable(None);
     Ok(true)
 }
 
@@ -1239,6 +1272,9 @@ async fn worker(job: Arc<Job>, file: Arc<File>, cancel: CancellationToken) -> Re
         }
     }
 }
+
+/// How often (in 200 ms ticks) a running download flushes its `.part` to disk.
+const SYNC_EVERY_TICKS: u32 = 10;
 
 struct SegWriter<'a> {
     job: &'a Job,

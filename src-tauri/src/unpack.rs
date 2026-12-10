@@ -157,6 +157,7 @@ fn safe_join(dest: &Path, name: &str) -> Option<PathBuf> {
                 let s = p.to_string_lossy();
                 let cleaned: String = s
                     .chars()
+                    .filter(|c| !crate::util::is_spoofing_char(*c))
                     .map(|c| {
                         if c.is_control() || "<>:\"|?*".contains(c) {
                             '_'
@@ -169,7 +170,16 @@ fn safe_join(dest: &Path, name: &str) -> Option<PathBuf> {
                 if cleaned.is_empty() {
                     continue;
                 }
-                out.push(cleaned);
+                if crate::util::is_reserved_name(cleaned) {
+                    out.push(format!("_{cleaned}"));
+                } else {
+                    out.push(cleaned);
+                }
+                // A folder (or file) already on disk that is a junction or
+                // symlink would carry the write outside `dest`.
+                if crate::util::is_link(&out) {
+                    return None;
+                }
                 any = true;
             }
             Component::CurDir => {}
@@ -188,6 +198,9 @@ pub struct Progress {
     pub total: AtomicU64,
     pub files: AtomicU64,
     pub files_total: AtomicU64,
+    /// Entries left out: unsafe names (`..`, absolute paths) or links. An
+    /// extraction that skipped any is not a full copy of the archive.
+    pub skipped: AtomicU64,
     current: Mutex<String>,
 }
 
@@ -494,6 +507,9 @@ fn zip_native(
             )
         };
         let Some(out) = safe_join(dest, &name) else {
+            if !is_dir {
+                progress.skipped.fetch_add(1, Ordering::Relaxed);
+            }
             continue;
         };
         if is_dir {
@@ -561,6 +577,9 @@ fn seven_zip_native(
     let mut failure: Option<anyhow::Error> = None;
     let result = reader.for_each_entries(|entry, data| {
         let Some(out) = safe_join(dest, &entry.name) else {
+            if !entry.is_directory && entry.has_stream {
+                progress.skipped.fetch_add(1, Ordering::Relaxed);
+            }
             std::io::copy(data, &mut std::io::sink())?;
             return Ok(true);
         };
@@ -707,7 +726,12 @@ fn rar_native(first: &Path, password: &str, dest: &Path, progress: &Progress) ->
                     let _ = std::fs::create_dir_all(&out);
                     header.skip()
                 }
-                None => header.skip(),
+                None => {
+                    if is_file {
+                        progress.skipped.fetch_add(1, Ordering::Relaxed);
+                    }
+                    header.skip()
+                }
             };
             cursor = match next {
                 Ok(c) => c,
@@ -762,7 +786,11 @@ fn tar_native(path: &Path, codec: Codec, dest: &Path, progress: &Progress) -> Re
     for entry in archive.entries().context("the tar archive is damaged")? {
         let mut entry = entry.context("the tar archive is damaged")?;
         let name = entry.path()?.to_string_lossy().into_owned();
+        let is_dir = entry.header().entry_type() == tar::EntryType::Directory;
         let Some(out) = safe_join(dest, &name) else {
+            if !is_dir {
+                progress.skipped.fetch_add(1, Ordering::Relaxed);
+            }
             continue;
         };
         match entry.header().entry_type() {
@@ -774,6 +802,9 @@ fn tar_native(path: &Path, codec: Codec, dest: &Path, progress: &Progress) -> Re
                 budget.copy(&mut entry, &out)?;
                 progress.file_done();
                 count += 1;
+            }
+            tar::EntryType::Symlink | tar::EntryType::Link => {
+                progress.skipped.fetch_add(1, Ordering::Relaxed);
             }
             _ => {}
         }
@@ -826,7 +857,7 @@ pub fn extract(
     }
     let mut last: Option<anyhow::Error> = None;
     for pw in tried {
-        for counter in [&progress.done, &progress.files] {
+        for counter in [&progress.done, &progress.files, &progress.skipped] {
             counter.store(0, Ordering::Relaxed);
         }
         match extract_with(path, pw, dest, progress) {
@@ -910,6 +941,41 @@ mod tests {
         );
         assert_eq!(target_dir(&base.join("site.tgz"), true), base.join("site"));
         assert_eq!(target_dir(&base.join("x.zip"), false), base.to_path_buf());
+    }
+
+    #[test]
+    fn archive_names_are_made_safe_for_windows() {
+        let d = Path::new("out");
+        assert_eq!(safe_join(d, "CON"), Some(d.join("_CON")));
+        assert_eq!(safe_join(d, "docs/nul.txt"), Some(d.join("docs").join("_nul.txt")));
+        assert_eq!(
+            safe_join(d, "invoice\u{202E}gpj.exe"),
+            Some(d.join("invoicegpj.exe"))
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn never_writes_through_a_junction() {
+        let root = scratch("junction");
+        let dest = root.join("dest");
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let link = dest.join("linked");
+        let made = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        assert!(made, "could not create a junction for the test");
+        assert_eq!(safe_join(&dest, "linked/evil.txt"), None);
+        assert_eq!(safe_join(&dest, "linked"), None);
+        assert!(safe_join(&dest, "plain/file.txt").is_some());
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

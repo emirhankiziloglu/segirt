@@ -221,10 +221,10 @@ fn hand_over(
     if too_soon() {
         return text("failed\r\n", "text/plain");
     }
-    let passwords = passwords_in(form);
-    if !passwords.is_empty() {
-        mgr.remember_extract_passwords(&passwords);
-    }
+    // Kept with the batch; nothing is written to Settings before the user
+    // adds it (any page can post here while Click'n'Load is on).
+    let mut passwords = passwords_in(form);
+    passwords.truncate(10);
     let source = form
         .get("source")
         .or_else(|| form.get("referer"))
@@ -266,6 +266,7 @@ fn hand_over(
             items,
             user_agent: None,
             cookies: Vec::new(),
+            passwords,
         }),
     });
     text("success\r\n", "text/plain")
@@ -480,6 +481,7 @@ pub fn batch_for(page: &str, links: Vec<String>) -> PageBatch {
             .collect(),
         user_agent: None,
         cookies: Vec::new(),
+        passwords: Vec::new(),
     }
 }
 
