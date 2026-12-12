@@ -1,6 +1,6 @@
 # Segirt (Multron fork) recon map
 
-All paths are relative to `C:\Users\Emirhan\Documents\segirt-download-manager\segirt`. Read-only; nothing was modified.
+All paths are relative to the repository root. Read-only; nothing was modified.
 
 Headline findings for the React rewrite:
 - There are about 150 Tauri commands, all in `src-tauri/src/commands.rs` and registered at `src-tauri/src/lib.rs:259-406`.

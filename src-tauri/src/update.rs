@@ -196,13 +196,18 @@ pub async fn check(client: &reqwest::Client) -> Result<bool, String> {
 }
 
 async fn latest(client: &reqwest::Client) -> Result<Option<Found>, String> {
-    let release: serde_json::Value = client
+    let response = client
         .get(format!("{}/repos/{REPO}/releases/latest", api_base()))
         .header("accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(30))
         .send()
         .await
-        .map_err(|e| format!("GitHub: {e}"))?
+        .map_err(|e| format!("GitHub: {e}"))?;
+    // No release published yet: nothing newer.
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    let release: serde_json::Value = response
         .error_for_status()
         .map_err(|e| format!("GitHub: {e}"))?
         .json()

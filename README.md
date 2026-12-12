@@ -14,6 +14,7 @@ Segirt, [Multron Download Manager](https://github.com/Multron-Community/Multron-
 - Kuyruk: duraklatma, sürdürme, tekrar deneme, kaldırma, öncelik (yüksek/normal/düşük), kuyrukta başa/sona taşıma, zamanlayıcı, eşzamanlı indirme sınırı, başarısızları otomatik tekrar deneme.
 - Dosya başına bağlantı tavanı, sunucu başına bağlantı ve hız sınırı, genel hız sınırı.
 - Dosyayı veya klasörü açma, tamamlanma bildirimi.
+- Uygulama içi güncelleme: yeni sürüm bu deponun GitHub sürümlerinden gelir, yayımlanan SHA-256 ile doğrulanır ve Ayarlar → Hakkında'dan tek tıkla kurulur (kurulu ve portable sürüm; Microsoft Store sürümünü Store günceller).
 - Kuyruk bitince uyku, kapatma, yeniden başlatma veya Segirt'ten çıkma. Varsayılan kapalıdır. Segirt 60 saniyelik iptal edilebilir bir geri sayım gösterir. İzlenen bir indirme başarısız olursa veya duraklatılırsa işlem iptal edilir. Windows uygulamaları asla zorla kapatılmaz (`shutdown /s /t 0`, `/f` yok).
 - Chrome, Edge ve Firefox uzantısı: sağ tıklama menüsünde **Segirt ile indir**, otomatik devralma, alan adı istisnaları, devralmayı geçici duraklatma. Segirt görevi kabul etmeden tarayıcıdaki indirme iptal edilmez. Segirt kapalıysa uzantı onu başlatır.
 
