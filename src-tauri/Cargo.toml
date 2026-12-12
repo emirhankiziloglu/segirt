@@ -1,6 +1,6 @@
 [package]
 name = "segirt"
-version = "1.1.0"
+version = "1.2.0"
 description = "Segirt - fast multi-connection, media and torrent downloader"
 authors = ["Segirt contributors", "Multron Community"]
 license = "GPL-3.0-or-later"
