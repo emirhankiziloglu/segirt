@@ -1,12 +1,13 @@
 // Owner: settings-app agent. Sections: about, updates.
 import { useEffect, useState } from 'react';
 import { Box, Button, LinearProgress, Typography } from '@mui/material';
-import { Download, RefreshCw, SquareArrowOutUpRight } from 'lucide-react';
+import { Code, Download, RefreshCw, Scale, ScrollText, SquareArrowOutUpRight } from 'lucide-react';
 import { api, errorText } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { toast, useApp } from '../../lib/store';
 import type { UpdateView } from '../../types';
 import { Flex } from '../Flex';
+import { SegirtMark } from '../common';
 import { Section, Toggle } from './kit';
 
 /** Updates from Segirt's GitHub releases: check, download, install and restart. */
@@ -123,16 +124,37 @@ function Updates() {
   );
 }
 
+const REPO = 'https://github.com/emirhankiziloglu/segirt';
+
 export function AboutSettings() {
   const version = useApp((s) => s.version);
   return (
     <>
-      <Section title="Segirt" description={t('Version {v}', { v: version })}>
-        <Typography variant="body2" sx={{ mb: 2 }}>
-          {t('Segirt is free software under the GNU General Public License, version 3 or later. It is based on Multron Download Manager by the Multron Community.')}
-        </Typography>
+      <Section title="Segirt">
+        <Flex direction="row" spacing={3} alignItems="center" sx={{ mb: 3 }}>
+          <SegirtMark size={48} />
+          <Box>
+            <Typography variant="h6" component="p" sx={{ fontWeight: 750, lineHeight: 1.2 }}>
+              {t('Version {v}', { v: version })}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {t('A fast download manager written in Rust.')}
+            </Typography>
+          </Box>
+        </Flex>
+        <Flex direction="row" spacing={2} sx={{ mb: 3, flexWrap: 'wrap', rowGap: 2 }}>
+          <Button variant="outlined" startIcon={<Code size={16} />} onClick={() => api.openUrl(REPO)}>
+            {t('Source code')}
+          </Button>
+          <Button variant="outlined" startIcon={<ScrollText size={16} />} onClick={() => api.openUrl(`${REPO}/releases`)}>
+            {t('Release notes')}
+          </Button>
+          <Button variant="outlined" startIcon={<Scale size={16} />} onClick={() => api.openUrl(`${REPO}/blob/main/LICENSE`)}>
+            {t('License')}
+          </Button>
+        </Flex>
         <Typography variant="body2" color="text.secondary">
-          {t('Segirt is not made by or affiliated with the Multron Community. The license, the UnRAR exception and third-party notices are in the installation folder.')}
+          {t('Copyright © 2026 Segirt contributors. Segirt is free software under the GNU General Public License, version 3 or later, and comes with no warranty. The license, copyright and third-party notices are in the installation folder and in the source code.')}
         </Typography>
       </Section>
       <Updates />
