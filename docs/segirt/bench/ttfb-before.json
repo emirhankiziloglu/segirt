@@ -18,7 +18,7 @@
   "summary": [
     {
       "scenario": "single stream",
-      "tool": "Segirt (Multron engine) (1 connection)",
+      "tool": "Segirt (First-engine engine) (1 connection)",
       "runs": 2,
       "all_ok": true,
       "wall_s": 8.65225475,
@@ -48,7 +48,7 @@
     },
     {
       "scenario": "parallel, default",
-      "tool": "Segirt (Multron engine) (default: 8, fast start, grow)",
+      "tool": "Segirt (First-engine engine) (default: 8, fast start, grow)",
       "runs": 2,
       "all_ok": true,
       "wall_s": 1.22715405,
@@ -63,7 +63,7 @@
     },
     {
       "scenario": "parallel, 16 fixed",
-      "tool": "Segirt (Multron engine) (16 fixed)",
+      "tool": "Segirt (First-engine engine) (16 fixed)",
       "runs": 2,
       "all_ok": true,
       "wall_s": 1.35565975,
@@ -96,7 +96,7 @@
     {
       "rep": 1,
       "scenario": "single stream",
-      "tool": "Segirt (Multron engine) (1 connection)",
+      "tool": "Segirt (First-engine engine) (1 connection)",
       "ok": true,
       "wall_s": 8.7891861,
       "avg_mib_s": 3.6408376880312043,
@@ -132,7 +132,7 @@
     {
       "rep": 1,
       "scenario": "parallel, default",
-      "tool": "Segirt (Multron engine) (default: 8, fast start, grow)",
+      "tool": "Segirt (First-engine engine) (default: 8, fast start, grow)",
       "ok": true,
       "wall_s": 1.2269701,
       "avg_mib_s": 26.08050514026381,
@@ -150,7 +150,7 @@
     {
       "rep": 1,
       "scenario": "parallel, 16 fixed",
-      "tool": "Segirt (Multron engine) (16 fixed)",
+      "tool": "Segirt (First-engine engine) (16 fixed)",
       "ok": true,
       "wall_s": 1.4933989,
       "avg_mib_s": 21.427630621664445,
@@ -186,7 +186,7 @@
     {
       "rep": 2,
       "scenario": "single stream",
-      "tool": "Segirt (Multron engine) (1 connection)",
+      "tool": "Segirt (First-engine engine) (1 connection)",
       "ok": true,
       "wall_s": 8.515323400000002,
       "avg_mib_s": 3.7579312607199387,
@@ -222,7 +222,7 @@
     {
       "rep": 2,
       "scenario": "parallel, default",
-      "tool": "Segirt (Multron engine) (default: 8, fast start, grow)",
+      "tool": "Segirt (First-engine engine) (default: 8, fast start, grow)",
       "ok": true,
       "wall_s": 1.227338,
       "avg_mib_s": 26.07268739336678,
@@ -240,7 +240,7 @@
     {
       "rep": 2,
       "scenario": "parallel, 16 fixed",
-      "tool": "Segirt (Multron engine) (16 fixed)",
+      "tool": "Segirt (First-engine engine) (16 fixed)",
       "ok": true,
       "wall_s": 1.2179206000000002,
       "avg_mib_s": 26.274290787100565,

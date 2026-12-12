@@ -2,9 +2,9 @@
 
 Windows 11 x64 için Türkçe öncelikli indirme yöneticisi. Tarayıcıdan dosyayı devralır, büyük dosyaları birden fazla bağlantıyla tek bir ön tahsisli dosyaya indirir, kesintiden sonra kaldığı yerden güvenle devam eder.
 
-Segirt, [Multron Download Manager](https://github.com/Multron-Community/Multron-Download-Manager) projesinin bir fork'udur. Rust indirme motoru ve Tauri masaüstü altyapısı Multron'dan gelir. Arayüz React ve Material UI ile yeniden yazılmıştır. Ayrıntılar: [NOTICE-SEGIRT.md](NOTICE-SEGIRT.md).
+Rust ile yazılmış indirme motoru, Tauri masaüstü altyapısı ve React + Material UI arayüzü vardır. Telif ve atıf bilgileri: [NOTICE-SEGIRT.md](NOTICE-SEGIRT.md).
 
-> **Durum:** ilk kullanılabilir sürüm (1.1.0 tabanı). Kurucu ve uzantı imzasızdır. Gerçek Windows ve tarayıcı testlerinin durumu [docs/segirt/TEST-REPORT.md](docs/segirt/TEST-REPORT.md) dosyasındadır. Multron ile özellik eşitliği [docs/segirt/PARITY.md](docs/segirt/PARITY.md) dosyasındadır.
+> **Durum:** Kurucu ve uzantı imzasızdır. Yeni sürümler bu deponun [GitHub sürümlerinde](https://github.com/emirhankiziloglu/segirt/releases) yayımlanır.
 
 ## Neler var
 
@@ -26,8 +26,6 @@ Segirt, [Multron Download Manager](https://github.com/Multron-Community/Multron-
 - `Segirt-<sürüm>-x64-portable.zip`: kurulumsuz. NTFS bir klasöre çıkarıp `segirt.exe` dosyasını çalıştırın. Ayarlar programın yanındaki `data` klasöründe tutulur.
 
 Paketler imzasız olduğu için Windows SmartScreen ilk açılışta uyarı gösterebilir. **Ek bilgi → Yine de çalıştır** ile devam edilir. Segirt, Microsoft Edge WebView2 Runtime kullanır. Windows 11'de hazır gelir.
-
-Segirt, Multron'la aynı makinede çalışabilir: uygulama kimliği (`com.segirt.downloadmanager`), ayar klasörü, kurucu kimliği, Native Messaging adı, uzantı kimlikleri ve portlar farklıdır.
 
 ## Tarayıcı bağlantısı
 
@@ -114,7 +112,7 @@ Geliştirme derlemesinde kuyruk sonu güç işlemleri gerçekten çalışmaz. Ko
 | `lang/` | `tr.ini` ve `en.ini`. Anahtar İngilizce metnin kendisidir |
 | `installer/windows/segirt.iss` | Inno Setup kurucusu |
 | `scripts/bench/` | Tekrarlanabilir indirme kıyaslaması (Segirt motoru ve aria2) |
-| `docs/segirt/` | Başlangıç kaydı, upstream haritası, referans motor incelemesi, ölçümler, test raporu |
+| `docs/segirt/` | Referans motor incelemesi ve ölçümler |
 
 ## Ölçümler
 
@@ -124,8 +122,6 @@ Aynı Windows makinesinde Segirt motoru ve aria2 1.37 karşılaştırıldı. Yö
 
 GNU General Public License sürüm 3 veya sonrası ([LICENSE](LICENSE)). UnRAR için ek izin: [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md). Üçüncü taraf bileşenler: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-"Multron" adı ve logosu Multron Community'ye aittir. Segirt kendi adını ve logosunu kullanır ve Multron Community ile bağlantılı değildir.
-
 ---
 
-**English:** Segirt is a Turkish-first download manager for Windows, forked from Multron Download Manager (Rust engine, Tauri shell) with a new React + Material UI interface. Build with `npm run setup` then `npm run build:windows:full`. See the sections above for the browser extension setup (Chrome/Edge: load unpacked `browser-extension`; Firefox: temporary add-on from `browser-extension-firefox`).
+**English:** Segirt is a Turkish-first download manager for Windows with a Rust download engine, a Tauri shell and a React + Material UI interface. Build with `npm run setup` then `npm run build:windows:full`. See the sections above for the browser extension setup (Chrome/Edge: load unpacked `browser-extension`; Firefox: temporary add-on from `browser-extension-firefox`).

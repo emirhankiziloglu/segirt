@@ -894,8 +894,8 @@ mod tests {
     #[test]
     fn drops_the_verbatim_prefix_from_local_paths() {
         assert_eq!(
-            plain_path(PathBuf::from(r"\\?\C:\Users\me\Desktop\Multron")),
-            PathBuf::from(r"C:\Users\me\Desktop\Multron")
+            plain_path(PathBuf::from(r"\\?\C:\Users\me\Desktop\Segirt")),
+            PathBuf::from(r"C:\Users\me\Desktop\Segirt")
         );
         assert_eq!(
             plain_path(PathBuf::from(r"\\?\UNC\server\share")),

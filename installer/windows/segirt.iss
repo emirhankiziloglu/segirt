@@ -1,5 +1,5 @@
 ; Segirt Windows x64 installer (Inno Setup 6 or 7).
-; Built by scripts/build-windows.mjs; based on the Multron Download Manager installer.
+; Built by scripts/build-windows.mjs.
 #define AppName "Segirt"
 #define AppExe "segirt.exe"
 #define AppPublisher "Segirt"
@@ -18,7 +18,7 @@
 #endif
 
 [Setup]
-; Own AppId: Segirt installs next to Multron without sharing its uninstall entry.
+; Segirt's own AppId: its uninstall entry is never shared with another program.
 AppId={{1BD70A23-7629-42E8-AEB2-8CBAB426C052}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -26,7 +26,7 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}/issues
-AppCopyright=© Segirt contributors, Multron Community
+AppCopyright=© Segirt contributors
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} Setup

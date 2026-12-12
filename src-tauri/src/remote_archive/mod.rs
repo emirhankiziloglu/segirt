@@ -438,7 +438,7 @@ pub(crate) mod tests {
         let dir = std::env::var_os("SEGIRT_TEST_FILES")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| {
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Multron-test-files")
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../segirt-test-files")
             });
         let path = dir.join("archives").join(name);
         let Ok(gz) = std::fs::read(&path) else {

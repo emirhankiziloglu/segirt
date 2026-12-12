@@ -2,7 +2,7 @@
 name = "segirt"
 version = "1.2.0"
 description = "Segirt - fast multi-connection, media and torrent downloader"
-authors = ["Segirt contributors", "Multron Community"]
+authors = ["Segirt contributors"]
 license = "GPL-3.0-or-later"
 publish = false
 repository = "https://github.com/segirt/segirt"

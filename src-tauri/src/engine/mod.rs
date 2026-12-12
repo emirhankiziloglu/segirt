@@ -2498,7 +2498,7 @@ pub(crate) mod tests {
         let total = probe.total.expect("server must report a size");
         assert!(probe.resumable, "server must support ranges");
 
-        let dir = std::env::temp_dir().join(format!("multron-test-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("segirt-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut results = Vec::new();
         for (threads, resumable) in [(8u32, true), (1u32, false)] {

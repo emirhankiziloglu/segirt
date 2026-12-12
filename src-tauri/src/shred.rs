@@ -473,7 +473,7 @@ mod tests {
     fn overwrites_the_data_before_deleting() {
         let dir = tempdir();
         let path = dir.path().join("secret.bin");
-        let secret = b"MULTRON-SECRET-".repeat(100_000);
+        let secret = b"SEGIRT-SECRET-".repeat(100_000);
         std::fs::write(&path, &secret).unwrap();
         let mut noise = Noise::new();
         overwrite(&path, secret.len() as u64, 1, &mut noise).unwrap();

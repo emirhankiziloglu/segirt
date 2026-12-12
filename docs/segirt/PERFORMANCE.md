@@ -7,7 +7,7 @@
 - **Karşılaştırma:** aria2 1.37.0 (winget `aria2.aria2`)
 - **Ölçülmeyenler:**
   - **IDM:** bu makinede kurulu değil, ölçülmedi.
-  - **Multron:** motoru Segirt'in başlangıç motoruyla aynı. "Önce" satırlarındaki "Segirt (Multron engine)" etiketli değerler Multron'un motorunu temsil eder. Multron uygulaması ayrıca ölçülmedi.
+  - **Önceki motor:** "Önce" satırları, Segirt motorunun bu iyileştirmelerden önceki hâlini gösterir ("Segirt (first engine)" etiketi).
 
 ## Yöntem
 
@@ -29,13 +29,13 @@ Yavaş bağlantılı büyük dosya senaryosu. `bench/local-before.json` (3 tekra
 | aria2 `-x16 -s16 -k1M` | 2,63 sn | 48,7 MiB/sn | — | 26,5 | 252 MiB | 0,16 sn |
 
 - Paralel indirmede Segirt ve aria2 aynı sınıfta. 45-49 MiB/sn bu kontrollü Python sunucusunun tavanına yakın, gerçek ağ hızı değil. Tekrar indirilen veri 0-1 MiB (parça bölmede küçük örtüşmeler).
-- **Disk:** Segirt dosyayı seyrek (sparse) ön tahsisle açıp ofset bazlı yazdığı için diske yaklaşık dosya boyutu kadar yazıyor. aria2'nin varsayılan `prealloc` modu önce dosyayı sıfırla dolduruyor, toplam yazım iki katı. Birleştirme maliyeti olmadığı için "tek ön tahsisli dosyaya doğrudan yazma" iyileştirmesi gerekmedi: Multron motoru bunu zaten yapıyor.
+- **Disk:** Segirt dosyayı seyrek (sparse) ön tahsisle açıp ofset bazlı yazdığı için diske yaklaşık dosya boyutu kadar yazıyor. aria2'nin varsayılan `prealloc` modu önce dosyayı sıfırla dolduruyor, toplam yazım iki katı. Birleştirme maliyeti olmadığı için "tek ön tahsisli dosyaya doğrudan yazma" iyileştirmesi gerekmedi: ilk motor bunu zaten yapıyor.
 
 ## 2. İlk byte süresi (32 MiB, 150 ms gecikme)
 
 Kullanıcı ekleme penceresinde bağlantıyı yoklar, sonra indirmeyi başlatır. Eski motor başlatırken yoklamayı tekrarlıyordu. Yeni motor, ekleme sırasında yapılan yoklamayı 90 saniye içinde bir kez yeniden kullanıyor. `bench/ttfb-before.json`, `bench/ttfb-after.json`.
 
-| | Önce (Multron motoru) | Sonra (yoklama yeniden kullanılır) |
+| | Önce (ilk motor) | Sonra (yoklama yeniden kullanılır) |
 |---|---|---|
 | İlk byte, tek bağlantı | 318 ms | **159 ms** |
 | İlk byte, varsayılan paralel | 307 ms | **157 ms** |
@@ -80,7 +80,7 @@ Uygulama etkin indirme varken parça durumunu artık her saniye kaydediyor (önc
 | AIMD hızlayıcı ve 2 sn'de bir bağlantı geri kazanma | 81,7 sn |
 | Ayrılan bağlantı başına hedefi 1 azaltma ve AIMD | 123,8 sn |
 
-Ortak sebep: hedef düşünce ana döngü fazla bağlantıları emekliye ayırıyor ve bunu veri akıtan bağlantılar tüketiyor. Ayrıca parça sayısı yüksek kaldığı için istek sayısı düşmüyor. Dağıtılan motor bu yüzden Multron'un `give_way` davranışını koruyor.
+Ortak sebep: hedef düşünce ana döngü fazla bağlantıları emekliye ayırıyor ve bunu veri akıtan bağlantılar tüketiyor. Ayrıca parça sayısı yüksek kaldığı için istek sayısı düşmüyor. Dağıtılan motor bu yüzden ilk motorun `give_way` davranışını koruyor.
 
 **Önerilen sonraki iyileştirme (bölüm 6'da yapıldı):** reddedilen veya biten bir bağlantının sahipsiz bitişik aralığını, aynı aralığın hemen önünde akan bağlantıya devretmek. Bunun için açık uçlu ya da genişletilebilir aralık istekleri gerekir. Ölçüm hedefi: bu senaryoda 6 sn civarı ve 10'dan az istek, normal senaryoda gerileme yok.
 
@@ -96,7 +96,7 @@ Ortak sebep: hedef düşünce ana döngü fazla bağlantıları emekliye ayırı
 | Segirt, 16 sabit | 95,5 sn, 1,0 MiB/sn | 188 sn |
 | aria2 `-x16` | 429 ile başarısız | 5,9 sn, 17 MiB/sn |
 
-**Not:** "Sonra" satırları, sonradan geri alınan ilk 429 denemesiyle (genel soğuma) ölçüldü. Dağıtılan motor bu sunucuda "Önce" satırlarındaki Multron davranışını gösterir. Bu davranış bölüm 6'daki parça devralma ve bağlantı geri kazanma ile düzeltildi: aynı sunucuda varsayılan paralel indirme 120 sn yerine 8,8 sn sürüyor.
+**Not:** "Sonra" satırları, sonradan geri alınan ilk 429 denemesiyle (genel soğuma) ölçüldü. Dağıtılan motor bu sunucuda "Önce" satırlarındaki ilk motor davranışını gösterir. Bu davranış bölüm 6'daki parça devralma ve bağlantı geri kazanma ile düzeltildi: aynı sunucuda varsayılan paralel indirme 120 sn yerine 8,8 sn sürüyor.
 
 ## 6. Parça devralma ve bağlantı geri kazanma (2026-12-06)
 
