@@ -165,6 +165,8 @@ export const api = {
     invoke<{ hash: string; source: string } | null>('find_sha256', { url, filename }),
   extensionDir: (firefox = false) => invoke<string>('extension_dir', { firefox }),
   browserList: () => invoke<Browser[]>('browser_list'),
+  /** When a paired extension last reached Segirt, by browser family (Unix ms). */
+  extensionSeen: () => invoke<Record<string, number>>('extension_seen'),
   installFirefoxXpi: (browser: string) => invoke<string>('install_firefox_xpi', { browser }),
   appearanceSupport: () => invoke<{ materials: string[] }>('appearance_support'),
   applyAppearance: (theme: string, transparency: boolean, material: string, tint: [number, number, number, number]) =>

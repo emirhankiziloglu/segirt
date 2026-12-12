@@ -151,7 +151,9 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
   bridge_status: () => ({ running: true, port: 6871, error: null }),
   power_status: () => null,
   get_global_stats: () => ({ downloadSpeed: 20.5 * MB, uploadSpeed: 0, active: 2, queued: 2, torrent: null, altSpeed: false, monthBytes: 41.3e9, metered: /[?&]metered/.test(location.search), share: { limit: 6.2 * MB, upLimit: 0.4 * MB, baseMs: 18, nowMs: 31, activities: [{ kind: 'call', app: 'Discord', need: 256 * 1024 }, { kind: 'video', app: 'YouTube 1080p', need: 750_000 }], game: null } }),
-  take_pending: () => [],
+  // ?setupext opens the browser extension assistant once.
+  take_pending: () => (/[?&]setupext/.test(location.search) && !(globalThis as { __ext?: boolean }).__ext && ((globalThis as { __ext?: boolean }).__ext = true) ? [{ type: 'setupExtensions' }] : []),
+  extension_seen: () => (/[?&]extconnected/.test(location.search) ? { chrome: Date.now() } : {}),
   browser_list: () => [
     { id: 'chrome', name: 'Google Chrome', engine: 'chromium', path: '', extensionsPage: 'chrome://extensions' },
     { id: 'edge', name: 'Microsoft Edge', engine: 'chromium', path: '', extensionsPage: 'edge://extensions' },

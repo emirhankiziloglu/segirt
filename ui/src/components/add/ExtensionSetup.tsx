@@ -18,6 +18,23 @@ interface AllResult {
 
 const mono = { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12 } as const;
 
+/** The browser family Segirt tells apart by user agent; Brave, Chromium and the like send Chrome's. */
+function family(b: Browser): string {
+  if (b.engine === 'firefox') return 'firefox';
+  for (const f of ['edge', 'opera', 'vivaldi']) if (b.id.startsWith(f)) return f;
+  return 'chrome';
+}
+
+/** The extension pings every 30 seconds while the browser runs. */
+const SEEN_FRESH_MS = 75_000;
+
+function isLive(seen: Record<string, number>, b: Browser, all: Browser[]): boolean {
+  const f = family(b);
+  const at = seen[f];
+  // Two browsers of one family look the same to Segirt; say nothing rather than guess.
+  return !!at && Date.now() - at < SEEN_FRESH_MS && all.filter((x) => family(x) === f).length === 1;
+}
+
 function Waiting() {
   return (
     <Flex direction="row" alignItems="center" spacing={2} sx={{ pt: 1 }}>
@@ -71,10 +88,15 @@ export function ExtensionSetupDialog({
   const [allBusy, setAllBusy] = useState(false);
   const baseline = useRef(0);
   const [trusted, setTrusted] = useState(0);
+  const [seen, setSeen] = useState<Record<string, number>>({});
 
   const browser = browsers?.find((b) => b.id === picked) ?? null;
   const firefox = browser?.engine === 'firefox';
-  const connected = trusted > baseline.current;
+  const live = (b: Browser) => isLive(seen, b, browsers ?? []);
+  // A new extension asked to be trusted, or the picked browser's extension is talking to Segirt.
+  const connected = trusted > baseline.current || (!!browser && live(browser));
+  // Another browser that still has no connected extension, offered after one connects.
+  const next = browsers?.find((b) => b.id !== picked && !live(b)) ?? null;
   const pastePath = folder ? (firefox ? `${folder}\\manifest.json` : folder) : '';
 
   useEffect(() => {
@@ -84,18 +106,22 @@ export function ExtensionSetupDialog({
     setFolder(null);
     setError(null);
     setAllResults(null);
-    let live = true;
-    api
-      .browserList()
-      .then((list) => {
-        if (!live) return;
+    let alive = true;
+    Promise.all([api.browserList(), api.extensionSeen().catch(() => ({}) as Record<string, number>)])
+      .then(([list, s]) => {
+        if (!alive) return;
+        setSeen(s);
         setBrowsers(list);
-        setPicked((cur) => (initialBrowser && list.some((b) => b.id === initialBrowser) ? initialBrowser : cur ?? list[0]?.id ?? null));
-        if (initialAll && list.length) setupAll(list);
+        const missing = list.filter((b) => !isLive(s, b, list));
+        setPicked((cur) =>
+          initialBrowser && list.some((b) => b.id === initialBrowser) ? initialBrowser : cur ?? missing[0]?.id ?? list[0]?.id ?? null
+        );
+        // Browsers whose extension already talks to Segirt need nothing.
+        if (initialAll && missing.length) setupAll(missing);
       })
-      .catch(() => live && setBrowsers([]));
+      .catch(() => alive && setBrowsers([]));
     return () => {
-      live = false;
+      alive = false;
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -106,6 +132,10 @@ export function ExtensionSetupDialog({
       api
         .getSettings()
         .then((s) => setTrusted(s.trustedExtensions.length))
+        .catch(() => {});
+      api
+        .extensionSeen()
+        .then(setSeen)
         .catch(() => {});
     }, 2000);
     return () => clearInterval(timer);
@@ -180,6 +210,11 @@ export function ExtensionSetupDialog({
     if (settings && !settings.extensionSetupDone) await patchSettings({ extensionSetupDone: true });
   }
 
+  const rowLive = (id: string) => {
+    const b = browsers?.find((x) => x.id === id);
+    return !!b && live(b);
+  };
+
   const pathRow = (value: string, isCopied: boolean, onCopy: () => void, withFolderButton = false) => (
     <Flex direction="row" spacing={2} alignItems="center">
       <TextField fullWidth value={value} onFocus={(e) => e.target.select()} slotProps={{ input: { readOnly: true, sx: mono } }} />
@@ -233,7 +268,7 @@ export function ExtensionSetupDialog({
                     {r.name}
                   </Typography>
                   <Typography variant="caption" sx={(th) => ({ color: r.error ? th.vars.palette.status.danger.fg : r.folder ? th.vars.palette.status.success.fg : th.vars.palette.text.secondary })}>
-                    {r.error ? t('Could not open') : !r.folder ? (allBusy ? t('Preparing…') : t('Waiting')) : t('Opened')}
+                    {r.error ? t('Could not open') : rowLive(r.id) ? t('Connected') : !r.folder ? (allBusy ? t('Preparing…') : t('Waiting')) : t('Opened')}
                   </Typography>
                 </Flex>
                 {r.error ? (
@@ -317,10 +352,12 @@ export function ExtensionSetupDialog({
                             {b.engine === 'firefox' ? 'Firefox' : 'Chromium'}
                           </Typography>
                         </Box>
-                        <Typography variant="caption" sx={(th) => ({ color: th.vars.palette.status.success.fg, display: 'inline-flex', alignItems: 'center', gap: 0.5 })}>
-                          <Check size={12} />
-                          {t('Installed')}
-                        </Typography>
+                        {live(b) && (
+                          <Typography variant="caption" sx={(th) => ({ color: th.vars.palette.status.success.fg, display: 'inline-flex', alignItems: 'center', gap: 0.5 })}>
+                            <Check size={12} />
+                            {t('Connected')}
+                          </Typography>
+                        )}
                       </Box>
                     );
                   })}
@@ -387,9 +424,23 @@ export function ExtensionSetupDialog({
 
       <DialogActions sx={{ justifyContent: connected || allResults ? 'flex-end' : 'space-between' }}>
         {connected ? (
-          <Button variant="contained" onClick={close}>
-            {t('Done')}
-          </Button>
+          <>
+            {next && (
+              <Button
+                onClick={() => {
+                  baseline.current = trusted;
+                  setAllResults(null);
+                  setFolder(null);
+                  setPicked(next.id);
+                }}
+              >
+                {t('Also set up {name}', { name: next.name })}
+              </Button>
+            )}
+            <Button variant="contained" onClick={close}>
+              {t('Done')}
+            </Button>
+          </>
         ) : allResults ? (
           <>
             <Button onClick={() => setAllResults(null)}>{t('One browser at a time')}</Button>

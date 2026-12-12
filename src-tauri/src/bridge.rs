@@ -176,6 +176,40 @@ async fn guard(State(mgr): State<Arc<Manager>>, req: Request, next: Next) -> Res
     resp
 }
 
+/// Which browser a request comes from, as far as its user agent tells. Brave,
+/// Chromium and most others send Chrome's user agent and count as "chrome".
+pub fn browser_family(ua: &str) -> &'static str {
+    if ua.contains("Firefox/") {
+        "firefox"
+    } else if ua.contains("Edg/") {
+        "edge"
+    } else if ua.contains("OPR/") {
+        "opera"
+    } else if ua.contains("Vivaldi/") {
+        "vivaldi"
+    } else {
+        "chrome"
+    }
+}
+
+/// A paired extension without the token gets it from the native host, which
+/// works only while the browser's registry key points at this copy. When that
+/// registration was lost (another Segirt copy removed it, a cleaner deleted
+/// the key), write it again; the extension asks once more on its next ping.
+/// `register` leaves the registry alone while every key still points here.
+fn repair_native_host(mgr: &Manager) {
+    {
+        let mut last = mgr.host_repaired.lock();
+        if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(120)) {
+            return;
+        }
+        *last = Some(std::time::Instant::now());
+    }
+    let data = mgr.paths.data.clone();
+    let trusted = mgr.settings().trusted_extensions.clone();
+    std::thread::spawn(move || crate::nativehost::sync(&data, &trusted));
+}
+
 fn paired(mgr: &Manager, origin: Option<&str>) -> bool {
     let s = mgr.settings();
     if !s.bridge_require_pairing {
@@ -194,6 +228,20 @@ async fn ping(State(mgr): State<Arc<Manager>>, headers: HeaderMap) -> Json<Value
         .map(|o| mgr.uninstall_requests.lock().remove(o))
         .unwrap_or(false);
     let is_paired = paired(&mgr, o.as_deref());
+    let has_token = token_ok(&mgr, &headers);
+    if is_paired && o.as_deref().is_some_and(is_extension) {
+        if has_token {
+            let ua = headers
+                .get("user-agent")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("");
+            mgr.extension_seen
+                .lock()
+                .insert(browser_family(ua).into(), chrono::Utc::now().timestamp_millis());
+        } else if s.bridge_require_pairing {
+            repair_native_host(&mgr);
+        }
+    }
     if let Some(o) = o
         .as_deref()
         .filter(|o| !is_paired && !uninstall && is_extension(o))
@@ -211,7 +259,7 @@ async fn ping(State(mgr): State<Arc<Manager>>, headers: HeaderMap) -> Json<Value
         "paired": is_paired,
         // Whether this request carried the right token; a paired extension
         // that sees false asks the native host for it.
-        "token": token_ok(&mgr, &headers),
+        "token": has_token,
         "askSha256": s.ask_sha256,
         "mediaEnabled": s.media_enabled,
         "torrentEnabled": s.torrent_enabled,
@@ -423,6 +471,20 @@ async fn download(
 #[cfg(test)]
 mod token_tests {
     use super::*;
+
+    #[test]
+    fn tells_browsers_apart_by_user_agent() {
+        let chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
+        assert_eq!(browser_family(chrome), "chrome");
+        assert_eq!(browser_family(&format!("{chrome} Edg/143.0.0.0")), "edge");
+        assert_eq!(browser_family(&format!("{chrome} OPR/120.0.0.0")), "opera");
+        assert_eq!(browser_family(&format!("{chrome} Vivaldi/7.5")), "vivaldi");
+        assert_eq!(
+            browser_family("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0"),
+            "firefox"
+        );
+        assert_eq!(browser_family(""), "chrome");
+    }
 
     #[test]
     fn the_token_is_random_long_and_survives_a_restart() {

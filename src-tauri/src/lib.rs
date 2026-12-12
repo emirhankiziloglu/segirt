@@ -392,6 +392,7 @@ pub fn run() {
             commands::find_sha256,
             commands::extension_dir,
             commands::browser_list,
+            commands::extension_seen,
             commands::setup_extension,
             commands::install_firefox_xpi,
             commands::appearance_support,

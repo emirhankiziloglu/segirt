@@ -345,11 +345,12 @@ pub fn register(data_dir: &Path, trusted: &[String]) {
             write_if_changed(&chromium_file, &chromium) | write_if_changed(&firefox_file, &firefox);
         let stamp = base.join("registered");
         // Another Segirt copy (portable, or a second install) may have taken
-        // the shared key since; only skip when it still points here.
-        let still_ours = reg_get(&format!(
-            r"HKCU\Software\Google\Chrome\NativeMessagingHosts\{HOST_NAME}"
-        ))
-        .is_some_and(|v| points_into(&v, data_dir));
+        // a shared key since, or something deleted one; only skip when every
+        // browser's key still points here.
+        let still_ours = VENDORS.iter().all(|vendor| {
+            reg_get(&format!(r"HKCU\Software\{vendor}\NativeMessagingHosts\{HOST_NAME}"))
+                .is_some_and(|v| points_into(&v, data_dir))
+        });
         if !changed && stamp.is_file() && still_ours {
             return;
         }
@@ -557,3 +558,4 @@ mod tests {
         );
     }
 }
+

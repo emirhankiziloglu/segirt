@@ -1054,6 +1054,13 @@ pub fn apply_appearance(
     crate::appearance::apply(&window, &theme, transparency, &material, tint)
 }
 
+/// When a paired extension last reached Segirt with its token (Unix ms), by
+/// browser family ("chrome", "edge", "opera", "vivaldi", "firefox").
+#[tauri::command]
+pub fn extension_seen(mgr: Mgr<'_>) -> std::collections::HashMap<String, i64> {
+    mgr.extension_seen.lock().clone()
+}
+
 #[tauri::command]
 pub async fn browser_list() -> Vec<crate::browsers::Browser> {
     tauri::async_runtime::spawn_blocking(crate::browsers::detect)

@@ -252,6 +252,10 @@ pub struct Manager {
     pub usage: crate::datacap::DataUsage,
     pub uninstall_requests: Mutex<std::collections::HashSet<String>>,
     pub pair_asked: Mutex<std::collections::HashSet<String>>,
+    /// When a paired extension last reached the bridge with the right token (Unix ms), by browser family.
+    pub extension_seen: Mutex<std::collections::HashMap<String, i64>>,
+    /// When the native host registration was last repaired for an extension without the token.
+    pub host_repaired: Mutex<Option<Instant>>,
     torrent_stalled: Mutex<std::collections::HashMap<String, Instant>>,
     /// Info hashes the user removed but the engine may still hold (it was off
     /// or failed to drop them). Kept on disk so a restart does not bring them
@@ -668,6 +672,8 @@ impl Manager {
             usage,
             uninstall_requests: Mutex::new(std::collections::HashSet::new()),
             pair_asked: Mutex::new(std::collections::HashSet::new()),
+            extension_seen: Mutex::new(std::collections::HashMap::new()),
+            host_repaired: Mutex::new(None),
             torrent_stalled: Mutex::new(std::collections::HashMap::new()),
             removed_torrents: Mutex::new(removed_torrents),
             filter_status: Mutex::new(FilterStatus::default()),
