@@ -33,7 +33,8 @@ import type {
   UpdateReport,
   ComponentUpdate,
   PowerCountdown,
-  Notice
+  Notice,
+  UpdateView
 } from '../types';
 
 /** A finished download shared on the local network for a phone. */
@@ -80,6 +81,9 @@ export const api = {
   dnsPresets: () => invoke<DnsPreset[]>('dns_presets'),
   loginTest: (login: SiteLogin) => invoke<number>('login_test', { login }),
   qrSvg: (text: string) => invoke<string>('qr_svg', { text }),
+  updateStatus: () => invoke<UpdateView>('update_status'),
+  updateCheck: () => invoke<UpdateView>('update_check'),
+  updateInstall: () => invoke<void>('update_install'),
   shareToPhone: (id: string) => invoke<PhoneShare>('share_to_phone', { id }),
   stopPhoneShare: () => invoke<void>('stop_phone_share'),
   networkAdapters: () => invoke<{ name: string; ip: string }[]>('network_adapters'),

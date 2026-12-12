@@ -826,6 +826,19 @@ export interface BatchItem {
   referrer?: string | null;
 }
 
+/** The in-app updater (src-tauri/src/update.rs). */
+export interface UpdateView {
+  status: 'idle' | 'checking' | 'downloading' | 'installing' | 'error';
+  current: string;
+  latest: string | null;
+  page: string | null;
+  progress: number | null;
+  error: string | null;
+  checkedAt: number | null;
+  /** setup / portable update themselves; store: the Microsoft Store does; manual: a build that does not. */
+  how: 'setup' | 'portable' | 'store' | 'manual';
+}
+
 export interface PageBatch {
   pageUrl: string;
   pageTitle?: string | null;

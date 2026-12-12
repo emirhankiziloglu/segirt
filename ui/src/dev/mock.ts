@@ -176,6 +176,9 @@ const handlers: Record<string, (a: Record<string, unknown>) => unknown> = {
     comment: null
   }),
   find_duplicate: () => null,
+  // ?update shows a newer version waiting
+  update_status: () => ({ status: 'idle', current: '1.1.0', latest: /[?&]update/.test(location.search) ? '1.2.0' : null, page: 'https://github.com/emirhankiziloglu/segirt/releases/tag/v1.2.0', progress: null, error: null, checkedAt: Date.now() - 60_000, how: 'setup' }),
+  update_check: () => ({ status: 'idle', current: '1.1.0', latest: '1.2.0', page: 'https://github.com/emirhankiziloglu/segirt/releases/tag/v1.2.0', progress: null, error: null, checkedAt: Date.now(), how: 'setup' }),
   add_download: () => 'new',
   // Download windows: ?browser=chrome|edge|firefox|brave|opera|operagx and ?progress=<id> pick what to show.
   ask_request: () => {

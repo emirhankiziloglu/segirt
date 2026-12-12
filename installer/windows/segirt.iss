@@ -3,7 +3,7 @@
 #define AppName "Segirt"
 #define AppExe "segirt.exe"
 #define AppPublisher "Segirt"
-#define AppUrl "https://github.com/segirt/segirt"
+#define AppUrl "https://github.com/emirhankiziloglu/segirt"
 #define AppDataId "com.segirt.downloadmanager"
 #define NativeHost "com.segirt.downloadmanager"
 

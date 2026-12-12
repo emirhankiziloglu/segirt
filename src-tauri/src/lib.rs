@@ -41,6 +41,7 @@ mod torrent;
 mod trackers;
 mod tray;
 mod unpack;
+mod update;
 mod util;
 mod virustotal;
 mod wallpaper;
@@ -287,6 +288,8 @@ pub fn run() {
                 show_main_window(&handle);
             }
             bridge::restart(mgr.clone());
+            update::clean_up();
+            tauri::async_runtime::spawn(check_for_updates(mgr.clone()));
             clicknload::restart(mgr.clone());
             tauri::async_runtime::spawn(mgr.clone().background());
             handle_args(&handle, std::env::args().skip(1));
@@ -433,6 +436,9 @@ pub fn run() {
             commands::proxy_test,
             commands::network_adapters,
             commands::qr_svg,
+            commands::update_status,
+            commands::update_check,
+            commands::update_install,
             commands::share_to_phone,
             commands::stop_phone_share,
             commands::login_test,
@@ -488,6 +494,30 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+/// Looks for a newer Segirt a little after startup and then once a day, when
+/// the setting allows it and this copy can update itself (the Store updates
+/// its own copies). A newer version is told once per version.
+async fn check_for_updates(mgr: Arc<Manager>) {
+    tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+    let mut told: Option<String> = None;
+    loop {
+        let view = update::view();
+        if mgr.settings().check_updates_on_startup && matches!(view.how, "setup" | "portable") {
+            if let Ok(true) = update::check(&mgr.api()).await {
+                let latest = update::view().latest.unwrap_or_default();
+                if told.as_deref() != Some(latest.as_str()) {
+                    mgr.toast(
+                        "info",
+                        format!("Segirt {latest} is available. Settings → About → Update."),
+                    );
+                    told = Some(latest);
+                }
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(24 * 3600)).await;
+    }
 }
 
 #[cfg(test)]

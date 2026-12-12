@@ -1,0 +1,62 @@
+name: Release
+
+# Pushing a tag like v1.2.0 builds the Windows setup and the portable zip,
+# writes a SHA-256 file next to each, and publishes them as that version's
+# release. Segirt's in-app updater (src-tauri/src/update.rs) reads the latest
+# release and only installs a file that matches its published checksum.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix ui ci
+      - name: The tag matches the app version
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} but tauri.conf.json says $v" }
+      - name: Rust tests
+        run: npm test
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $found = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ }
+          if (-not $found) { choco install innosetup -y --no-progress }
+      - name: Build the setup and the portable zip
+        run: node scripts/build-windows.mjs --full
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory release | Out-Null
+          Copy-Item "dist/Segirt-$v-x64-Setup.exe", "dist/Segirt-$v-x64-portable.zip" release/
+          foreach ($f in Get-ChildItem release) {
+            $hash = (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLower()
+            [IO.File]::WriteAllText("$($f.FullName).sha256", "$hash  $($f.Name)`n")
+          }
+          Get-ChildItem release | Format-Table Name, Length
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" (Get-ChildItem release | ForEach-Object FullName) `
+            --title "Segirt ${{ github.ref_name }}" --generate-notes --latest

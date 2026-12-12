@@ -1190,6 +1190,34 @@ pub async fn proxy_test(settings: Settings) -> R<crate::net::ProxyCheck> {
 }
 
 #[tauri::command]
+pub fn update_status() -> crate::update::UpdateView {
+    crate::update::view()
+}
+
+#[tauri::command]
+pub async fn update_check(mgr: Mgr<'_>) -> R<crate::update::UpdateView> {
+    crate::update::check(&mgr.api()).await?;
+    Ok(crate::update::view())
+}
+
+/// Downloads and checks the new version, then closes Segirt so it can be put
+/// in place; the new version starts by itself.
+#[tauri::command]
+pub async fn update_install(app: tauri::AppHandle, mgr: Mgr<'_>) -> R<()> {
+    let done = crate::update::install(&mgr.api()).await?;
+    match crate::update::relaunch(done) {
+        Ok(()) => {
+            app.exit(0);
+            Ok(())
+        }
+        Err(e) => {
+            crate::update::relaunch_failed(&e);
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command]
 pub fn qr_svg(text: String) -> R<String> {
     let code = qrcode::QrCode::new(text.as_bytes()).map_err(|e| e.to_string())?;
     Ok(code
