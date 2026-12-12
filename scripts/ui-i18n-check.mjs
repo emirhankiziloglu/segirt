@@ -23,7 +23,8 @@ const call = /\bt\(\s*'((?:[^'\\]|\\.)*)'/g;
 const label = /\blabel: '((?:[^'\\]|\\.)*)'/g;
 for (const file of walk(path.join(root, 'ui', 'src')).filter((f) => /\.tsx?$/.test(f))) {
   const text = fs.readFileSync(file, 'utf8');
-  for (const re of [call, label]) for (const m of text.matchAll(re)) keys.add(m[1].replace(/\\'/g, "'"));
+  // An empty label (a settings group without a heading) is not a string to translate.
+  for (const re of [call, label]) for (const m of text.matchAll(re)) if (m[1]) keys.add(m[1].replace(/\\'/g, "'"));
 }
 
 export function iniKeys(file) {
