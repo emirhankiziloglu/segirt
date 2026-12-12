@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "__MSG_extName__",
   "default_locale": "en",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "__MSG_extDescription__",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzkDNz3wEsr6PlGbQ8xKPuA2xDJJYVwvoy0/CSSQjAXu6KCXbJUiaOIpxYnnURJ8I9UOHwBZ8k7UO//2r2/ORCXpb94h5tPGHT/tDAW9cxdiZ5FAO/9d6BieoHd71O499/h0foB+Oruzxfcysa/9A4k99a7rdnNsjhWZ/ivAIPyRQzg1BCFlHsXD+C25HjmGCD77k1fYXKj6BAQADwOY9OrY+FILsLQcTFASacg8JI7Fu/qO8FwA5Zrzb9LZ+uf5bJ0xcCHg/Q1goRTuEc3X3eaW+MrTduzMGHqwfgtEMBWQu4JWDo16JnFslN1JictYGL4klqhTv8o8sf4C+xm3+oQIDAQAB",
   "permissions": [
