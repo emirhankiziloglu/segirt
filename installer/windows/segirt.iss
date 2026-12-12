@@ -110,15 +110,10 @@ Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: ""; 
 Root: HKA; Subkey: "Software\Classes\magnet"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Tasks: magnetassoc
 Root: HKA; Subkey: "Software\Classes\magnet\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"; Tasks: magnetassoc
 Root: HKA; Subkey: "Software\Classes\magnet\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""; Tasks: magnetassoc
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "{#AppName}"; Flags: uninsdeletevalue dontcreatekey
-; Native Messaging hosts are registered by the app itself; remove them on uninstall.
-Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
-Root: HKCU; Subkey: "Software\Chromium\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
-Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
-Root: HKCU; Subkey: "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
-Root: HKCU; Subkey: "Software\Vivaldi\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
-Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\{#NativeHost}"; Flags: uninsdeletekey dontcreatekey
+; The start-with-Windows value and the Native Messaging keys are shared by every Segirt copy
+; (per-user, all-users, portable). Uninstall removes them in [Code] only when they belong to
+; this copy, so removing an old copy does not cut the remaining one off.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --minimized"; Tasks: autostart
 
 [Run]
 #ifdef WebView2Bootstrapper
@@ -180,6 +175,58 @@ function InitializeUninstall(): Boolean;
 begin
   StopSegirt();
   Result := True;
+end;
+
+// Whether Text names this copy's exe, as is or JSON-escaped (a manifest's "path").
+function MentionsThisCopy(Text: String): Boolean;
+var
+  Exe, Escaped: String;
+begin
+  Exe := Lowercase(ExpandConstant('{app}\{#AppExe}'));
+  Escaped := Exe;
+  StringChangeEx(Escaped, '\', '\\', True);
+  Text := Lowercase(Text);
+  Result := (Pos(Exe, Text) > 0) or (Pos(Escaped, Text) > 0);
+end;
+
+// A browser's Native Messaging key belongs to this copy when the manifest it names starts this
+// copy's exe. A key whose manifest is gone starts nothing and goes too.
+procedure RemoveNativeHost(SubKey: String);
+var
+  Manifest: String;
+  Content: AnsiString;
+begin
+  SubKey := SubKey + '\NativeMessagingHosts\{#NativeHost}';
+  if not RegQueryStringValue(HKCU, SubKey, '', Manifest) then
+    exit;
+  if FileExists(Manifest) then
+  begin
+    if not LoadStringFromFile(Manifest, Content) then
+      exit;
+    if not MentionsThisCopy(String(Content)) then
+    begin
+      Log('Keeping ' + SubKey + ': it starts another Segirt copy');
+      exit;
+    end;
+  end;
+  Log('Removing ' + SubKey);
+  RegDeleteKeyIncludingSubkeys(HKCU, SubKey);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Run: String;
+begin
+  if CurUninstallStep <> usUninstall then
+    exit;
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}', Run) and MentionsThisCopy(Run) then
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
+  RemoveNativeHost('Software\Google\Chrome');
+  RemoveNativeHost('Software\Chromium');
+  RemoveNativeHost('Software\Microsoft\Edge');
+  RemoveNativeHost('Software\BraveSoftware\Brave-Browser');
+  RemoveNativeHost('Software\Vivaldi');
+  RemoveNativeHost('Software\Mozilla');
 end;
 
 const
